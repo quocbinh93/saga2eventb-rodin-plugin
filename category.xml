@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<site>
+   <feature url="features/org.saga2eventb.rodin.feature_1.0.0.jar" id="org.saga2eventb.rodin.feature" version="1.0.0">
+      <category name="org.saga2eventb.category"/>
+   </feature>
+   <category-def name="org.saga2eventb.category" label="Saga2Event-B Verification Tools">
+      <description>
+         Automated Saga-to-Event-B Importer, Normalizer, and Native Rodin Verifier.
+      </description>
+   </category-def>
+</site>

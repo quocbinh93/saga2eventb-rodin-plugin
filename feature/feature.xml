@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="org.saga2eventb.rodin.feature"
+      label="Saga2Event-B Rodin Plugin"
+      version="1.0.0"
+      provider-name="SagaVerification Research">
+
+   <description>
+      Import crawled Microservices Saga workflows (Apache Seata JSON, Orkes/Netflix Conductor JSON, AWS Step Functions ASL YAML, Camunda BPMN, Eventuate/Temporal Java DSL, or .saga), normalize to Event-B (.buc/.bum), and automatically verify Proof Obligations in Rodin.
+   </description>
+
+   <copyright>
+      Copyright (c) 2026 SagaVerification Research.
+   </copyright>
+
+   <license url="https://opensource.org/licenses/MIT">
+      MIT License
+   </license>
+
+   <requires>
+      <import plugin="org.eclipse.ui"/>
+      <import plugin="org.eclipse.core.runtime"/>
+      <import plugin="org.eclipse.core.resources"/>
+      <import plugin="org.rodinp.core"/>
+      <import plugin="org.eventb.core"/>
+   </requires>
+
+   <plugin
+         id="org.saga2eventb.rodin"
+         download-size="0"
+         install-size="0"
+         version="1.0.0"
+         unpack="false"/>
+
+</feature>

@@ -1,0 +1,5 @@
+bin/
+dist/p2_stage/
+*.log
+.DS_Store
+Thumbs.db

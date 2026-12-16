@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+   <!-- 1. File -> New -> Saga2Event-B Wizard -->
+   <extension point="org.eclipse.ui.newWizards">
+      <category
+            id="org.saga2eventb.rodin.category"
+            name="Saga2Event-B">
+      </category>
+      <wizard
+            category="org.saga2eventb.rodin.category"
+            class="org.saga2eventb.rodin.ui.SagaImportWizard"
+            id="org.saga2eventb.rodin.wizard.importSaga"
+            name="Saga Case Study to Event-B Project"
+            project="true">
+         <description>
+            Import any crawled Saga workflow (Seata JSON, Orkes Conductor JSON, AWS ASL YAML, Camunda BPMN, Java DSL, or .saga), normalize to Event-B (.buc/.bum), and automatically verify POs in Rodin.
+         </description>
+      </wizard>
+   </extension>
+
+   <!-- 2. Command & Handler for 1-click launch from Menu / Toolbar -->
+   <extension point="org.eclipse.ui.commands">
+      <command
+            id="org.saga2eventb.rodin.commands.openWizard"
+            name="Import &amp; Verify Saga Case Study...">
+      </command>
+   </extension>
+
+   <extension point="org.eclipse.ui.handlers">
+      <handler
+            class="org.saga2eventb.rodin.ui.OpenSagaWizardHandler"
+            commandId="org.saga2eventb.rodin.commands.openWizard">
+      </handler>
+   </extension>
+
+   <!-- 3. Top-Level Menu Bar "Saga2Event-B" inside Rodin -->
+   <extension point="org.eclipse.ui.menus">
+      <menuContribution
+            locationURI="menu:org.eclipse.ui.main.menu?after=additions">
+         <menu
+               id="org.saga2eventb.rodin.menu"
+               label="Saga2Event-B">
+            <command
+                  commandId="org.saga2eventb.rodin.commands.openWizard"
+                  label="Import Crawled Saga &amp; Verify in Rodin..."
+                  style="push">
+            </command>
+         </menu>
+      </menuContribution>
+   </extension>
+</plugin>
