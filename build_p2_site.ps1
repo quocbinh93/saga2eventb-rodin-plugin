@@ -7,9 +7,9 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $distDir = Join-Path $root "dist"
 $stageDir = Join-Path $distDir "p2_stage"
 $siteDir = Join-Path $distDir "p2_site"
-$pluginJar = Join-Path $distDir "org.saga2eventb.rodin_1.0.0.jar"
-$featureJarName = "org.saga2eventb.rodin.feature_1.0.0.jar"
-$zipPath = Join-Path $distDir "Saga2EventB-Rodin-UpdateSite-1.0.0.zip"
+$pluginJar = Join-Path $distDir "org.saga2eventb.rodin_1.2.0.jar"
+$featureJarName = "org.saga2eventb.rodin.feature_1.2.0.jar"
+$zipPath = Join-Path $distDir "Saga2EventB-Rodin-UpdateSite-1.2.0.zip"
 
 # 1. Ensure plugin JAR is up-to-date
 if (-not (Test-Path $pluginJar)) {
@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "plugins") | Out-
 New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "features") | Out-Null
 New-Item -ItemType Directory -Force -Path $siteDir | Out-Null
 
-Copy-Item $pluginJar (Join-Path $stageDir "plugins\org.saga2eventb.rodin_1.0.0.jar") -Force
+Copy-Item $pluginJar (Join-Path $stageDir "plugins\org.saga2eventb.rodin_1.2.0.jar") -Force
 
 # Package feature.xml into feature JAR
 $featureJar = Join-Path $stageDir "features\$featureJarName"

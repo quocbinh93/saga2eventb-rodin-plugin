@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: Saga2Event-B Rodin Plugin
 Bundle-SymbolicName: org.saga2eventb.rodin;singleton:=true
-Bundle-Version: 1.0.0
+Bundle-Version: 1.2.0
 Bundle-Activator: org.saga2eventb.rodin.Activator
 Bundle-Vendor: SagaVerification Research
 Require-Bundle: org.eclipse.ui,

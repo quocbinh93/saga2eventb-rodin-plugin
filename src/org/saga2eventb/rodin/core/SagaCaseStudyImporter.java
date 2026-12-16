@@ -108,6 +108,7 @@ public final class SagaCaseStudyImporter {
         };
 
         boolean hasTimeoutHint = detectTimeoutHint(content);
+        boolean hasParallelHint = detectParallelHint(content);
         String baseName = deriveBaseName(fileName, content, fmt);
         String prefix = toValidIdentifier(baseName, "ImportedSaga");
         if (!prefix.endsWith("Saga")) {
@@ -118,7 +119,8 @@ public final class SagaCaseStudyImporter {
                 prefix,
                 baseName + " (" + fmt.displayName + ")",
                 rawActivities,
-                hasTimeoutHint);
+                hasTimeoutHint,
+                hasParallelHint);
 
         List<String> summary = new ArrayList<>();
         for (RawActivity a : rawActivities) {
@@ -128,7 +130,9 @@ public final class SagaCaseStudyImporter {
                 + " raw activities -> generated " + spec.steps.size() + "-step Saga ("
                 + spec.compensatableCount() + " Compensatable, 1 Pivot @ Step " + spec.pivotIndex()
                 + ", " + spec.retriableCount() + " Retriable"
-                + (spec.hasTimeout() ? ", MAX_TIMEOUT=" + spec.maxTimeout : "") + ").";
+                + (spec.hasTimeout() ? ", MAX_TIMEOUT=" + spec.maxTimeout : "")
+                + (spec.hasParallelFork() ? ", PARALLEL_FORK(" + spec.parallelBranchA + "||" + spec.parallelBranchB + ")" : "")
+                + ").";
         return new ImportResult(fmt, spec, summary, notes);
     }
 
@@ -178,6 +182,14 @@ public final class SagaCaseStudyImporter {
                 || content.contains("timeout:")
                 || content.contains("\"timeout\"")
                 || content.contains("timeLimit");
+    }
+
+    private static boolean detectParallelHint(String content) {
+        if (content == null) return false;
+        return content.contains("Type: Parallel")
+                || content.contains("\"Type\": \"Parallel\"")
+                || content.contains("\"FORK_JOIN\"")
+                || content.contains("parallelGateway");
     }
 
     private static List<RawActivity> extractSeataActivities(String content) {
@@ -400,7 +412,8 @@ public final class SagaCaseStudyImporter {
             String prefix,
             String title,
             List<RawActivity> raw,
-            boolean hasTimeoutHint) {
+            boolean hasTimeoutHint,
+            boolean hasParallelHint) {
 
         List<RawActivity> activities = new ArrayList<>();
         if (raw.isEmpty()) {
@@ -463,6 +476,12 @@ public final class SagaCaseStudyImporter {
         spec.maxBgTx = 2;
         spec.maxDupMsgs = 2;
         spec.maxTimeout = hasTimeoutHint ? 4 : 0;
+        spec.parallelFork = hasParallelHint;
+        if (hasParallelHint && activities.size() >= 2) {
+            spec.parallelBranchA = safeEventToken(activities.get(0).name, "branch_a");
+            String bTok = safeEventToken(activities.get(1).name, "branch_b");
+            spec.parallelBranchB = bTok.equals(spec.parallelBranchA) ? bTok + "_b" : bTok;
+        }
 
         Set<String> usedEvents = new LinkedHashSet<>();
         for (int i = 0; i < n; i++) {

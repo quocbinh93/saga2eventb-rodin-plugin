@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $binDir = Join-Path $root "bin"
 $distDir = Join-Path $root "dist"
-$jarName = "org.saga2eventb.rodin_1.0.0.jar"
+$jarName = "org.saga2eventb.rodin_1.2.0.jar"
 $jarPath = Join-Path $distDir $jarName
 
 Write-Host "=== 1. Resolving Eclipse/Rodin Target Platform JARs from $RodinHome\plugins ==="
@@ -67,6 +67,7 @@ Write-Host "Built OSGi plugin bundle: $jarPath"
 if (-not $SkipInstall) {
     $dropinsDir = Join-Path $RodinHome "dropins"
     New-Item -ItemType Directory -Force -Path $dropinsDir | Out-Null
+    Get-ChildItem $dropinsDir -Filter "org.saga2eventb.rodin_*.jar" | Remove-Item -Force
     $destJar = Join-Path $dropinsDir $jarName
     Copy-Item $jarPath $destJar -Force
     Write-Host "=== 5. Installed into Rodin dropins: $destJar ==="

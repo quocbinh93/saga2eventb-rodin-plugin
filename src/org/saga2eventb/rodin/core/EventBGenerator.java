@@ -166,6 +166,9 @@ public final class EventBGenerator {
         if (s.hasTimeout()) {
             sb.append("  elapsed_time\n");
         }
+        if (s.hasParallelFork()) {
+            sb.append("  par_a_done\n  par_b_done\n");
+        }
 
         sb.append("invariants\n")
                 .append("  @inv_m1_1 status ∈ SAGA_STATE\n")
@@ -214,6 +217,13 @@ public final class EventBGenerator {
         if (s.hasTimeout()) {
             sb.append("  @inv_m1_timeout elapsed_time ∈ 0‥MAX_TIMEOUT\n");
         }
+        if (s.hasParallelFork()) {
+            sb.append("  @inv_m1_par1 par_a_done ∈ BOOL\n")
+                    .append("  @inv_m1_par2 par_b_done ∈ BOOL\n")
+                    .append("  @inv_m1_par3 (par_a_done = TRUE ∨ par_b_done = TRUE) ⇒ status ∈ {PENDING, COMPENSATING, COMMITTED}\n")
+                    .append("  @inv_m1_par4 step ≥ 1 ⇒ (par_a_done = TRUE ∧ par_b_done = TRUE)\n")
+                    .append("  @inv_m1_par5 status ∈ {INIT, ABORTED} ⇒ (par_a_done = FALSE ∧ par_b_done = FALSE)\n");
+        }
         sb.append("  @glue1 abs_status = INIT ⇔ status = INIT\n")
                 .append("  @glue2 abs_status = PENDING ⇔ status ∈ {PENDING, COMPENSATING}\n")
                 .append("  @glue3 abs_status = COMMITTED ⇔ status = COMMITTED\n")
@@ -225,6 +235,9 @@ public final class EventBGenerator {
         sb.append("events\n");
         appendInitEvent(sb, s, false, false);
         appendStartSagaEvent(sb, s, false, false);
+        if (s.hasParallelFork()) {
+            appendParallelBranchEvents(sb, s, false);
+        }
 
         // Forward events for steps 1..N
         for (SagaSpec.StepSpec st : s.steps) {
@@ -270,6 +283,9 @@ public final class EventBGenerator {
         if (s.hasTimeout()) {
             sb.append("  elapsed_time\n");
         }
+        if (s.hasParallelFork()) {
+            sb.append("  par_a_done\n  par_b_done\n");
+        }
         sb.append("  sem_lock\n  bg_lock\n  concurrent_tx_count\n")
                 .append("invariants\n")
                 .append("  @inv_m2_1 sem_lock ∈ BOOL\n")
@@ -282,6 +298,9 @@ public final class EventBGenerator {
 
         appendInitEvent(sb, s, true, false);
         appendStartSagaEvent(sb, s, true, false);
+        if (s.hasParallelFork()) {
+            appendParallelBranchEvents(sb, s, true);
+        }
 
         for (SagaSpec.StepSpec st : s.steps) {
             appendForwardStepEvent(sb, s, st, true, false);
@@ -324,6 +343,9 @@ public final class EventBGenerator {
         if (s.hasTimeout()) {
             sb.append("  elapsed_time\n");
         }
+        if (s.hasParallelFork()) {
+            sb.append("  par_a_done\n  par_b_done\n");
+        }
         sb.append("  sem_lock\n  bg_lock\n  concurrent_tx_count\n")
                 .append("  pay_req_in_queue\n  pay_processed\n  comp_req_in_queue\n  comp_processed\n  dup_msg_ignored\n")
                 .append("invariants\n")
@@ -340,6 +362,9 @@ public final class EventBGenerator {
 
         appendInitEvent(sb, s, true, true);
         appendStartSagaEvent(sb, s, true, true);
+        if (s.hasParallelFork()) {
+            appendParallelBranchEvents(sb, s, true);
+        }
 
         for (SagaSpec.StepSpec st : s.steps) {
             appendForwardStepEvent(sb, s, st, true, true);
@@ -414,6 +439,10 @@ public final class EventBGenerator {
         List<String> eventNames = new ArrayList<>();
         eventNames.add("INITIALISATION");
         eventNames.add("start_saga");
+        if (s.hasParallelFork()) {
+            eventNames.add("par_" + s.parallelBranchA);
+            eventNames.add("par_" + s.parallelBranchB);
+        }
         for (SagaSpec.StepSpec st : s.steps) {
             eventNames.add(st.txEvent);
             if (st.index == a) {
@@ -458,6 +487,9 @@ public final class EventBGenerator {
         if (s.hasTimeout()) {
             sb.append("  elapsed_time\n");
         }
+        if (s.hasParallelFork()) {
+            sb.append("  par_a_done\n  par_b_done\n");
+        }
         sb.append("  sem_lock\n  bg_lock\n  concurrent_tx_count\n")
                 .append("  pay_req_in_queue\n  pay_processed\n  comp_req_in_queue\n  comp_processed\n  dup_msg_ignored\n")
                 .append("events\n");
@@ -490,6 +522,10 @@ public final class EventBGenerator {
                 .append("    @act10 retry_count ≔ 0\n");
         if (s.hasTimeout()) {
             sb.append("    @act_timeout elapsed_time ≔ 0\n");
+        }
+        if (s.hasParallelFork()) {
+            sb.append("    @act_par_a par_a_done ≔ FALSE\n")
+                    .append("    @act_par_b par_b_done ≔ FALSE\n");
         }
         if (m2) {
             sb.append("    @act11 sem_lock ≔ FALSE\n")
@@ -554,6 +590,10 @@ public final class EventBGenerator {
                 .append("    @grd3 is_comp = FALSE\n");
         if (m2) {
             sb.append("    @grd_lock sem_lock = TRUE\n");
+        }
+        if (s.hasParallelFork() && j == 1) {
+            sb.append("    @grd_par_a par_a_done = TRUE\n")
+                    .append("    @grd_par_b par_b_done = TRUE\n");
         }
         if (m3 && j == a) {
             sb.append("    @grd_msg pay_req_in_queue = TRUE\n")
@@ -640,6 +680,10 @@ public final class EventBGenerator {
             if (m3 && a == 1) {
                 sb.append("    @act3 pay_req_in_queue ≔ FALSE\n");
             }
+            if (s.hasParallelFork()) {
+                sb.append("    @act_par_a par_a_done ≔ FALSE\n")
+                        .append("    @act_par_b par_b_done ≔ FALSE\n");
+            }
         } else {
             sb.append("    @act1 status ≔ COMPENSATING\n")
                     .append("    @act2 is_comp ≔ TRUE\n");
@@ -669,6 +713,10 @@ public final class EventBGenerator {
         if (m2) {
             sb.append("    @grd_lock sem_lock = TRUE\n");
         }
+        if (s.hasParallelFork() && j == 1) {
+            sb.append("    @grd_par_a par_a_done = TRUE\n")
+                    .append("    @grd_par_b par_b_done = TRUE\n");
+        }
         if (m3 && j == a) {
             sb.append("    @grd_msg comp_req_in_queue = TRUE\n")
                     .append("    @grd_idem comp_processed = FALSE\n");
@@ -691,6 +739,10 @@ public final class EventBGenerator {
             if (m3 && j == a) {
                 sb.append("    @act5 comp_req_in_queue ≔ FALSE\n")
                         .append("    @act6 comp_processed ≔ TRUE\n");
+            }
+            if (s.hasParallelFork()) {
+                sb.append("    @act_par_a par_a_done ≔ FALSE\n")
+                        .append("    @act_par_b par_b_done ≔ FALSE\n");
             }
         } else if (j == a) {
             sb.append("    @act1 user_balance ≔ user_balance + held_funds\n")
@@ -741,6 +793,10 @@ public final class EventBGenerator {
                 .append("    @act1 status ≔ ABORTED\n");
         if (m2) sb.append("    @act2 sem_lock ≔ FALSE\n");
         if (m3) sb.append("    @act3 pay_req_in_queue ≔ FALSE\n");
+        if (s.hasParallelFork()) {
+            sb.append("    @act_par_a par_a_done ≔ FALSE\n")
+                    .append("    @act_par_b par_b_done ≔ FALSE\n");
+        }
         sb.append("  end\n\n");
 
         // 3. timeout_trigger_comp_at_async (step = a)
@@ -776,6 +832,35 @@ public final class EventBGenerator {
         }
     }
 
+    private static void appendParallelBranchEvents(StringBuilder sb, SagaSpec s, boolean m2) {
+        String evA = "par_" + s.parallelBranchA;
+        String evB = "par_" + s.parallelBranchB;
+
+        sb.append("  event ").append(evA).append('\n');
+        if (m2) sb.append("  refines ").append(evA).append('\n');
+        sb.append("  where\n")
+                .append("    @grd1 status = PENDING\n")
+                .append("    @grd2 step = 0\n")
+                .append("    @grd3 is_comp = FALSE\n")
+                .append("    @grd4 par_a_done = FALSE\n");
+        if (m2) sb.append("    @grd_lock sem_lock = TRUE\n");
+        sb.append("  then\n")
+                .append("    @act1 par_a_done ≔ TRUE\n")
+                .append("  end\n\n");
+
+        sb.append("  event ").append(evB).append('\n');
+        if (m2) sb.append("  refines ").append(evB).append('\n');
+        sb.append("  where\n")
+                .append("    @grd1 status = PENDING\n")
+                .append("    @grd2 step = 0\n")
+                .append("    @grd3 is_comp = FALSE\n")
+                .append("    @grd4 par_b_done = FALSE\n");
+        if (m2) sb.append("    @grd_lock sem_lock = TRUE\n");
+        sb.append("  then\n")
+                .append("    @act1 par_b_done ≔ TRUE\n")
+                .append("  end\n\n");
+    }
+
     private static void appendBackgroundLockEvents(StringBuilder sb, boolean refines) {
         sb.append("  event bg_saga_acquire_lock\n");
         if (refines) sb.append("  refines bg_saga_acquire_lock\n");
@@ -808,7 +893,8 @@ public final class EventBGenerator {
         md.append("- **Topology:** ").append(n).append(" steps (").append(k).append(" Compensatable → 1 Pivot @ Step ")
                 .append(piv).append(" → ").append(s.retriableCount()).append(" Retriable)\n");
         md.append("- **Async Idempotent Step:** Step ").append(a).append(" (`").append(s.steps.get(a - 1).txEvent).append("`)\n");
-        md.append("- **Discrete Timeout:** ").append(s.hasTimeout() ? "Enabled (`MAX_TIMEOUT = " + s.maxTimeout + "`)" : "Disabled").append("\n\n");
+        md.append("- **Discrete Timeout:** ").append(s.hasTimeout() ? "Enabled (`MAX_TIMEOUT = " + s.maxTimeout + "`)" : "Disabled").append("\n");
+        md.append("- **Parallel Fork-Join:** ").append(s.hasParallelFork() ? "Enabled (`par_" + s.parallelBranchA + " || par_" + s.parallelBranchB + "` → Join @ Step 1)" : "Disabled").append("\n\n");
 
         md.append("## 1. Global Safety Oracles (From M0–M3 Invariants)\n\n");
         md.append("| Oracle ID | Event-B Invariant | Runtime Check |\n");
@@ -821,6 +907,10 @@ public final class EventBGenerator {
         if (s.hasTimeout()) {
             md.append("| `O_TIME` | `inv_m1_timeout` | `0 <= elapsed_time <= ").append(s.maxTimeout)
                     .append("` and timeout before Pivot triggers safe abort/compensation |\n");
+        }
+        if (s.hasParallelFork()) {
+            md.append("| `O_PAR` | `inv_m1_par4..5` | Join at Step 1 requires both `par_").append(s.parallelBranchA)
+                    .append("` and `par_").append(s.parallelBranchB).append("`; abort resets both branches |\n");
         }
 
         md.append("\n## 2. Step-by-Step Transition Catalog\n\n");

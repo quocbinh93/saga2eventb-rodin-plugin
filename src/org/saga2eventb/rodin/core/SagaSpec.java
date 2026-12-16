@@ -70,6 +70,10 @@ public final class SagaSpec {
     public int maxDupMsgs = 2;
     /** Optional discrete logical timeout bound (0 = disabled, >0 = enabled with elapsed_time in 0..MAX_TIMEOUT). */
     public int maxTimeout = 0;
+    /** Optional lightweight 2-branch Parallel Fork-Join barrier at Step 1 (true = enabled). */
+    public boolean parallelFork = false;
+    public String parallelBranchA = "branch_a";
+    public String parallelBranchB = "branch_b";
 
     public final List<StepSpec> steps = new ArrayList<>();
 
@@ -110,6 +114,9 @@ public final class SagaSpec {
                 case "MAX_BG_TX" -> spec.maxBgTx = Integer.parseInt(val);
                 case "MAX_DUP_MSGS" -> spec.maxDupMsgs = Integer.parseInt(val);
                 case "MAX_TIMEOUT" -> spec.maxTimeout = Integer.parseInt(val);
+                case "PARALLEL_FORK" -> spec.parallelFork = Boolean.parseBoolean(val);
+                case "PARALLEL_BRANCH_A" -> spec.parallelBranchA = val;
+                case "PARALLEL_BRANCH_B" -> spec.parallelBranchB = val;
                 default -> throw new IllegalArgumentException("Unknown key '" + key + "' at line " + lineNo);
             }
         }
@@ -179,6 +186,10 @@ public final class SagaSpec {
 
     public boolean hasTimeout() {
         return maxTimeout > 0;
+    }
+
+    public boolean hasParallelFork() {
+        return parallelFork;
     }
 
     public void validate() {
@@ -264,6 +275,11 @@ public final class SagaSpec {
         sb.append("MAX_DUP_MSGS = ").append(maxDupMsgs).append('\n');
         if (maxTimeout > 0) {
             sb.append("MAX_TIMEOUT = ").append(maxTimeout).append('\n');
+        }
+        if (parallelFork) {
+            sb.append("PARALLEL_FORK = true\n");
+            sb.append("PARALLEL_BRANCH_A = ").append(parallelBranchA).append('\n');
+            sb.append("PARALLEL_BRANCH_B = ").append(parallelBranchB).append('\n');
         }
         sb.append("# STEP index | service | kind | txEvent | compEvent | failOrRetryEvent | asyncFlag\n");
         for (StepSpec s : steps) {

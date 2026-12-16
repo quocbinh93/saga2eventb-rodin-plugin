@@ -117,9 +117,9 @@ public final class PluginCoreSelfTest {
         if (bucCount != 2 || bumCount != 5) {
             throw new AssertionError("Expected 2 .buc and 5 .bum files for " + label);
         }
-        System.out.printf("PASS %-48s | %-25s | N=%d (k=%d,p=%d,m=%d,to=%d) | .buc=%d .bum=%d%n",
+        System.out.printf("PASS %-48s | %-25s | N=%d (k=%d,p=%d,m=%d,to=%d,par=%s) | .buc=%d .bum=%d%n",
                 label, fmt, spec.steps.size(), spec.compensatableCount(), spec.pivotIndex(),
-                spec.retriableCount(), spec.maxTimeout, bucCount, bumCount);
+                spec.retriableCount(), spec.maxTimeout, spec.hasParallelFork(), bucCount, bumCount);
         return bucCount + bumCount;
     }
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <site>
-   <feature url="features/org.saga2eventb.rodin.feature_1.0.0.jar" id="org.saga2eventb.rodin.feature" version="1.0.0">
+   <feature url="features/org.saga2eventb.rodin.feature_1.2.0.jar" id="org.saga2eventb.rodin.feature" version="1.2.0">
       <category name="org.saga2eventb.category"/>
    </feature>
    <category-def name="org.saga2eventb.category" label="Saga2Event-B Verification Tools">
