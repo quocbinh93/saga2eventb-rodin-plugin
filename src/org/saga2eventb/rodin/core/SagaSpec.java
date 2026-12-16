@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Structured representation and parser/formatter for an Orchestration Saga specification.
- * Supports Compensatable, Pivot, and Retriable step classifications along with
- * resource bounds and model-checking parameters.
+ * Structured representation and parser/formatter for a general N-step Orchestration Saga
+ * specification (k >= 1 COMPENSATABLE -> 1 PIVOT -> m >= 1 RETRIABLE, total N >= 3),
+ * with optional discrete timeout bound (MAX_TIMEOUT > 0) and async idempotency modeling.
  */
 public final class SagaSpec {
 
@@ -26,8 +26,8 @@ public final class SagaSpec {
         public final int index;
         public final String serviceName;
         public final String txEvent;
-        public final String compEvent;   // null for PIVOT / RETRIABLE
-        public final String failEvent;   // null for RETRIABLE (uses retry instead)
+        public final String compEvent;   // non-null for COMPENSATABLE
+        public final String failEvent;   // non-null for COMPENSATABLE / PIVOT
         public final String retryEvent;  // non-null for RETRIABLE
         public final StepKind kind;
         public final boolean asyncPaymentLike; // enables async queue + idempotency pair
@@ -68,6 +68,8 @@ public final class SagaSpec {
     public int maxRetries = 2;
     public int maxBgTx = 2;
     public int maxDupMsgs = 2;
+    /** Optional discrete logical timeout bound (0 = disabled, >0 = enabled with elapsed_time in 0..MAX_TIMEOUT). */
+    public int maxTimeout = 0;
 
     public final List<StepSpec> steps = new ArrayList<>();
 
@@ -107,6 +109,7 @@ public final class SagaSpec {
                 case "MAX_RETRIES" -> spec.maxRetries = Integer.parseInt(val);
                 case "MAX_BG_TX" -> spec.maxBgTx = Integer.parseInt(val);
                 case "MAX_DUP_MSGS" -> spec.maxDupMsgs = Integer.parseInt(val);
+                case "MAX_TIMEOUT" -> spec.maxTimeout = Integer.parseInt(val);
                 default -> throw new IllegalArgumentException("Unknown key '" + key + "' at line " + lineNo);
             }
         }
@@ -142,6 +145,42 @@ public final class SagaSpec {
         return parse(Files.readString(path, StandardCharsets.UTF_8));
     }
 
+    /** 1-based index of the PIVOT step (= compensatableCount + 1). */
+    public int pivotIndex() {
+        for (StepSpec s : steps) {
+            if (s.kind == StepKind.PIVOT) return s.index;
+        }
+        throw new IllegalStateException("No PIVOT step found.");
+    }
+
+    /** Number of COMPENSATABLE steps before the pivot (k >= 1). */
+    public int compensatableCount() {
+        return pivotIndex() - 1;
+    }
+
+    /** Number of RETRIABLE steps after the pivot (m >= 1). */
+    public int retriableCount() {
+        return steps.size() - pivotIndex();
+    }
+
+    /**
+     * 1-based index of the primary-resource / async-idempotency compensatable step (in 1..k).
+     * Uses the first COMPENSATABLE step marked ASYNC, or falls back to step k.
+     */
+    public int asyncStepIndex() {
+        int k = compensatableCount();
+        for (int i = 0; i < k; i++) {
+            if (steps.get(i).asyncPaymentLike) {
+                return steps.get(i).index;
+            }
+        }
+        return k;
+    }
+
+    public boolean hasTimeout() {
+        return maxTimeout > 0;
+    }
+
     public void validate() {
         if (prefix == null || prefix.isBlank()) {
             throw new IllegalArgumentException("PREFIX must be non-empty.");
@@ -155,18 +194,21 @@ public final class SagaSpec {
         if (maxRetries <= 0 || maxBgTx <= 0 || maxDupMsgs <= 0) {
             throw new IllegalArgumentException("MAX_RETRIES, MAX_BG_TX, MAX_DUP_MSGS must be >= 1.");
         }
-        if (steps.size() != 4) {
-            throw new IllegalArgumentException(
-                    "Current 4-step Compensatable-Pivot-Retriable template requires 4 ordered steps, found "
-                            + steps.size());
+        if (maxTimeout < 0) {
+            throw new IllegalArgumentException("MAX_TIMEOUT must be >= 0 (0 disables timeout).");
         }
+        if (steps.size() < 3 || steps.size() > 16) {
+            throw new IllegalArgumentException(
+                    "General N-step Saga requires between 3 and 16 ordered steps (found " + steps.size() + ").");
+        }
+        int compCount = 0;
         int pivotCount = 0;
         int retriableCount = 0;
         boolean seenPivot = false;
         for (int i = 0; i < steps.size(); i++) {
             StepSpec st = steps.get(i);
             if (st.index != i + 1) {
-                throw new IllegalArgumentException("Steps must be numbered 1..4 sequentially.");
+                throw new IllegalArgumentException("Steps must be numbered 1.." + steps.size() + " sequentially.");
             }
             if (st.kind == StepKind.COMPENSATABLE) {
                 if (seenPivot) {
@@ -175,29 +217,36 @@ public final class SagaSpec {
                 if (st.compEvent == null) {
                     throw new IllegalArgumentException("Compensatable step " + st.txEvent + " requires compEvent.");
                 }
+                if (st.failEvent == null) {
+                    throw new IllegalArgumentException("Compensatable step " + st.txEvent + " requires failEvent.");
+                }
+                compCount++;
             } else if (st.kind == StepKind.PIVOT) {
+                if (st.failEvent == null) {
+                    throw new IllegalArgumentException("Pivot step " + st.txEvent + " requires failEvent.");
+                }
                 pivotCount++;
                 seenPivot = true;
             } else if (st.kind == StepKind.RETRIABLE) {
                 if (!seenPivot) {
                     throw new IllegalArgumentException("Retriable step must appear after Pivot.");
                 }
-                retriableCount++;
                 if (st.retryEvent == null) {
                     throw new IllegalArgumentException("Retriable step " + st.txEvent + " requires retryEvent.");
                 }
+                retriableCount++;
             }
         }
-        if (pivotCount != 1 || retriableCount != 1) {
+        if (compCount < 1 || pivotCount != 1 || retriableCount < 1) {
             throw new IllegalArgumentException(
-                    "Saga must have exactly 1 PIVOT step and 1 RETRIABLE step (found pivot="
-                            + pivotCount + ", retriable=" + retriableCount + ").");
+                    "Saga must have >= 1 COMPENSATABLE, exactly 1 PIVOT, and >= 1 RETRIABLE step (found comp="
+                            + compCount + ", pivot=" + pivotCount + ", retriable=" + retriableCount + ").");
         }
     }
 
     public String toCanonicalText() {
         StringBuilder sb = new StringBuilder();
-        sb.append("# Saga Specification for Saga2Event-B\n");
+        sb.append("# Saga Specification for Saga2Event-B (General N-step)\n");
         sb.append("PREFIX = ").append(prefix).append('\n');
         sb.append("TITLE = ").append(sagaTitle).append('\n');
         sb.append("PRIMARY_RESOURCE = ").append(primaryResourceConst).append('\n');
@@ -213,6 +262,9 @@ public final class SagaSpec {
         sb.append("MAX_RETRIES = ").append(maxRetries).append('\n');
         sb.append("MAX_BG_TX = ").append(maxBgTx).append('\n');
         sb.append("MAX_DUP_MSGS = ").append(maxDupMsgs).append('\n');
+        if (maxTimeout > 0) {
+            sb.append("MAX_TIMEOUT = ").append(maxTimeout).append('\n');
+        }
         sb.append("# STEP index | service | kind | txEvent | compEvent | failOrRetryEvent | asyncFlag\n");
         for (StepSpec s : steps) {
             sb.append("STEP ")
@@ -233,9 +285,10 @@ public final class SagaSpec {
         meta.put("prefix", prefix);
         meta.put("title", sagaTitle);
         meta.put("steps", String.valueOf(steps.size()));
-        meta.put("compensatable", "2");
+        meta.put("compensatable", String.valueOf(compensatableCount()));
         meta.put("pivot", "1");
-        meta.put("retriable", "1");
+        meta.put("retriable", String.valueOf(retriableCount()));
+        meta.put("timeout", maxTimeout > 0 ? String.valueOf(maxTimeout) : "disabled");
         return meta;
     }
 }

@@ -4,16 +4,16 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Automated translator from a structured {@link SagaSpec} into a 4-level Event-B
- * refinement chain (C0, M0 ⊑ M1 ⊑ M2 ⊑ M3) plus a ProB finite model-checking
- * instantiation (C_MC, M_MC) and model-derived conformance test oracle catalog.
- *
- * Output files use clean Rodin CamilleX Event-B syntax verified to achieve 100%
- * automatic proof discharge (272/272 POs) in Rodin and exhaustive verification in ProB.
+ * Generalized N-step automated translator from {@link SagaSpec} (k >= 1 Compensatable,
+ * 1 Pivot, m >= 1 Retriable, total N >= 3, with optional discrete timeout MAX_TIMEOUT)
+ * into a 4-level Event-B refinement chain (C0, M0 ⊑ M1 ⊑ M2 ⊑ M3), a finite ProB
+ * model-checking instantiation (C_MC, M_MC), and a Conformance Test Oracle Catalog.
  */
 public final class EventBGenerator {
 
@@ -51,36 +51,44 @@ public final class EventBGenerator {
         String c1 = s.primaryCostConst;
         String c2 = s.secondaryCostConst;
 
-        return "context " + p + "_Context\n"
-                + "sets\n"
-                + "  SAGA_STATE\n"
-                + "constants\n"
-                + "  INIT\n"
-                + "  PENDING\n"
-                + "  COMMITTED\n"
-                + "  COMPENSATING\n"
-                + "  ABORTED\n"
-                + "  " + r1 + "\n"
-                + "  " + r2 + "\n"
-                + "  " + c1 + "\n"
-                + "  " + c2 + "\n"
-                + "  MAX_RETRIES\n"
-                + "  MAX_BG_TX\n"
-                + "  MAX_DUP_MSGS\n"
-                + "axioms\n"
-                + "  @axm1 partition(SAGA_STATE, {INIT}, {PENDING}, {COMMITTED}, {COMPENSATING}, {ABORTED})\n"
-                + "  @axm2 " + r1 + " ∈ ℕ\n"
-                + "  @axm3 " + r2 + " ∈ ℕ\n"
-                + "  @axm4 " + c1 + " ∈ ℕ1\n"
-                + "  @axm5 " + c2 + " ∈ ℕ1\n"
-                + "  @axm6 MAX_RETRIES ∈ ℕ1\n"
-                + "  @axm7 " + r1 + " ≥ " + c1 + "\n"
-                + "  @axm8 " + r2 + " ≥ " + c2 + "\n"
-                + "  @axm9 " + r1 + " ≤ " + s.maxPrimaryBound + "\n"
-                + "  @axm10 " + r2 + " ≤ " + s.maxSecondaryBound + "\n"
-                + "  @axm11 MAX_BG_TX ∈ ℕ1\n"
-                + "  @axm12 MAX_DUP_MSGS ∈ ℕ1\n"
-                + "end\n";
+        StringBuilder sb = new StringBuilder();
+        sb.append("context ").append(p).append("_Context\n")
+                .append("sets\n")
+                .append("  SAGA_STATE\n")
+                .append("constants\n")
+                .append("  INIT\n")
+                .append("  PENDING\n")
+                .append("  COMMITTED\n")
+                .append("  COMPENSATING\n")
+                .append("  ABORTED\n")
+                .append("  ").append(r1).append('\n')
+                .append("  ").append(r2).append('\n')
+                .append("  ").append(c1).append('\n')
+                .append("  ").append(c2).append('\n')
+                .append("  MAX_RETRIES\n")
+                .append("  MAX_BG_TX\n")
+                .append("  MAX_DUP_MSGS\n");
+        if (s.hasTimeout()) {
+            sb.append("  MAX_TIMEOUT\n");
+        }
+        sb.append("axioms\n")
+                .append("  @axm1 partition(SAGA_STATE, {INIT}, {PENDING}, {COMMITTED}, {COMPENSATING}, {ABORTED})\n")
+                .append("  @axm2 ").append(r1).append(" ∈ ℕ\n")
+                .append("  @axm3 ").append(r2).append(" ∈ ℕ\n")
+                .append("  @axm4 ").append(c1).append(" ∈ ℕ1\n")
+                .append("  @axm5 ").append(c2).append(" ∈ ℕ1\n")
+                .append("  @axm6 MAX_RETRIES ∈ ℕ1\n")
+                .append("  @axm7 ").append(r1).append(" ≥ ").append(c1).append('\n')
+                .append("  @axm8 ").append(r2).append(" ≥ ").append(c2).append('\n')
+                .append("  @axm9 ").append(r1).append(" ≤ ").append(s.maxPrimaryBound).append('\n')
+                .append("  @axm10 ").append(r2).append(" ≤ ").append(s.maxSecondaryBound).append('\n')
+                .append("  @axm11 MAX_BG_TX ∈ ℕ1\n")
+                .append("  @axm12 MAX_DUP_MSGS ∈ ℕ1\n");
+        if (s.hasTimeout()) {
+            sb.append("  @axm13 MAX_TIMEOUT ∈ ℕ1\n");
+        }
+        sb.append("end\n");
+        return sb.toString();
     }
 
     public static String generateAbstract(SagaSpec s) {
@@ -141,803 +149,692 @@ public final class EventBGenerator {
         String r2 = s.secondaryResourceConst;
         String c1 = s.primaryCostConst;
         String c2 = s.secondaryCostConst;
-        SagaSpec.StepSpec s1 = s.steps.get(0);
-        SagaSpec.StepSpec s2 = s.steps.get(1);
-        SagaSpec.StepSpec s3 = s.steps.get(2);
-        SagaSpec.StepSpec s4 = s.steps.get(3);
+        int n = s.steps.size();
+        int k = s.compensatableCount();
+        int piv = s.pivotIndex();
+        int a = s.asyncStepIndex();
 
-        return "machine " + p + "_Sequential\n"
-                + "refines " + p + "_Abstract\n"
-                + "sees " + p + "_Context\n"
-                + "variables\n"
-                + "  abs_status\n"
-                + "  abs_balance\n"
-                + "  abs_stock\n"
-                + "  status\n"
-                + "  user_balance\n"
-                + "  held_funds\n"
-                + "  paid_funds\n"
-                + "  stock_available\n"
-                + "  stock_reserved\n"
-                + "  stock_sold\n"
-                + "  step\n"
-                + "  is_comp\n"
-                + "  retry_count\n"
-                + "invariants\n"
-                + "  @inv_m1_1 status ∈ SAGA_STATE\n"
-                + "  @inv_m1_2 user_balance ∈ ℕ\n"
-                + "  @inv_m1_3 held_funds ∈ ℕ\n"
-                + "  @inv_m1_4 paid_funds ∈ ℕ\n"
-                + "  @inv_m1_5 stock_available ∈ ℕ\n"
-                + "  @inv_m1_6 stock_reserved ∈ ℕ\n"
-                + "  @inv_m1_7 stock_sold ∈ ℕ\n"
-                + "  @inv_m1_8 user_balance + held_funds + paid_funds = " + r1 + "\n"
-                + "  @inv_m1_9 stock_available + stock_reserved + stock_sold = " + r2 + "\n"
-                + "  @inv_m1_10 step ∈ 0‥4\n"
-                + "  @inv_m1_11 is_comp ∈ BOOL\n"
-                + "  @inv_m1_12 retry_count ∈ 0‥MAX_RETRIES\n"
-                + "  @inv_m1_13 status = COMPENSATING ⇔ is_comp = TRUE\n"
-                + "  @inv_m1_14 is_comp = TRUE ⇒ step ∈ {1, 2}\n"
-                + "  @inv_m1_15 step = 0 ⇒ user_balance = " + r1 + " ∧ held_funds = 0 ∧ paid_funds = 0 ∧ stock_available = " + r2 + " ∧ stock_reserved = 0 ∧ stock_sold = 0\n"
-                + "  @inv_m1_16 step = 1 ⇒ user_balance = " + r1 + " ∧ held_funds = 0 ∧ paid_funds = 0 ∧ stock_available = " + r2 + " ∧ stock_reserved = 0 ∧ stock_sold = 0\n"
-                + "  @inv_m1_17 step = 2 ⇒ user_balance = " + r1 + " − " + c1 + " ∧ held_funds = " + c1 + " ∧ paid_funds = 0 ∧ stock_available = " + r2 + " ∧ stock_reserved = 0 ∧ stock_sold = 0\n"
-                + "  @inv_m1_18 step = 3 ⇒ user_balance = " + r1 + " − " + c1 + " ∧ held_funds = 0 ∧ paid_funds = " + c1 + " ∧ stock_available = " + r2 + " − " + c2 + " ∧ stock_reserved = " + c2 + " ∧ stock_sold = 0\n"
-                + "  @inv_m1_19 step = 4 ⇒ user_balance = " + r1 + " − " + c1 + " ∧ held_funds = 0 ∧ paid_funds = " + c1 + " ∧ stock_available = " + r2 + " − " + c2 + " ∧ stock_reserved = 0 ∧ stock_sold = " + c2 + "\n"
-                + "  @inv_m1_20 status = COMMITTED ⇔ step = 4\n"
-                + "  @inv_m1_21 status = ABORTED ⇒ step = 0\n"
-                + "  @inv_m1_22 status = INIT ⇒ step = 0\n"
-                + "  @glue1 abs_status = INIT ⇔ status = INIT\n"
-                + "  @glue2 abs_status = PENDING ⇔ status ∈ {PENDING, COMPENSATING}\n"
-                + "  @glue3 abs_status = COMMITTED ⇔ status = COMMITTED\n"
-                + "  @glue4 abs_status = ABORTED ⇔ status = ABORTED\n"
-                + "  @glue5 abs_status = COMMITTED ⇒ abs_balance = user_balance ∧ abs_stock = stock_available\n"
-                + "  @glue6 abs_status = ABORTED ⇒ abs_balance = user_balance ∧ abs_stock = stock_available\n"
-                + "  @glue7 status = COMPENSATING ⇒ abs_status = PENDING\n"
-                + "events\n"
-                + "  event INITIALISATION\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ INIT\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + "\n"
-                + "    @act1 status ≔ INIT\n"
-                + "    @act2 user_balance ≔ " + r1 + "\n"
-                + "    @act3 held_funds ≔ 0\n"
-                + "    @act4 paid_funds ≔ 0\n"
-                + "    @act5 stock_available ≔ " + r2 + "\n"
-                + "    @act6 stock_reserved ≔ 0\n"
-                + "    @act7 stock_sold ≔ 0\n"
-                + "    @act8 step ≔ 0\n"
-                + "    @act9 is_comp ≔ FALSE\n"
-                + "    @act10 retry_count ≔ 0\n"
-                + "  end\n\n"
-                + "  event start_saga\n"
-                + "  refines start_saga\n"
-                + "  where\n"
-                + "    @grd1 status = INIT\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ PENDING\n"
-                + "    @act1 status ≔ PENDING\n"
-                + "    @act2 step ≔ 0\n"
-                + "    @act3 is_comp ≔ FALSE\n"
-                + "  end\n\n"
-                + "  event " + s1.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 0\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "  then\n"
-                + "    @act1 step ≔ 1\n"
-                + "  end\n\n"
-                + "  event " + s2.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "  then\n"
-                + "    @act1 user_balance ≔ user_balance − " + c1 + "\n"
-                + "    @act2 held_funds ≔ " + c1 + "\n"
-                + "    @act3 step ≔ 2\n"
-                + "  end\n\n"
-                + "  event " + s3.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "  then\n"
-                + "    @act1 held_funds ≔ 0\n"
-                + "    @act2 paid_funds ≔ " + c1 + "\n"
-                + "    @act3 stock_available ≔ stock_available − " + c2 + "\n"
-                + "    @act4 stock_reserved ≔ " + c2 + "\n"
-                + "    @act5 step ≔ 3\n"
-                + "  end\n\n"
-                + "  event " + s4.txEvent + "\n"
-                + "  refines commit_saga\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 3\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ COMMITTED\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + " − " + c1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + " − " + c2 + "\n"
-                + "    @act1 status ≔ COMMITTED\n"
-                + "    @act2 stock_reserved ≔ 0\n"
-                + "    @act3 stock_sold ≔ " + c2 + "\n"
-                + "    @act4 step ≔ 4\n"
-                + "  end\n\n"
-                + "  event " + s4.retryEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 3\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd4 retry_count < MAX_RETRIES\n"
-                + "  then\n"
-                + "    @act1 retry_count ≔ retry_count + 1\n"
-                + "  end\n\n"
-                + "  event " + s1.failEvent + "\n"
-                + "  refines abort_saga\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 0\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ ABORTED\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + "\n"
-                + "    @act1 status ≔ ABORTED\n"
-                + "  end\n\n"
-                + "  event " + s2.failEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "  then\n"
-                + "    @act1 status ≔ COMPENSATING\n"
-                + "    @act2 is_comp ≔ TRUE\n"
-                + "  end\n\n"
-                + "  event " + s3.failEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "  then\n"
-                + "    @act1 status ≔ COMPENSATING\n"
-                + "    @act2 is_comp ≔ TRUE\n"
-                + "  end\n\n"
-                + "  event " + s2.compEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = COMPENSATING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = TRUE\n"
-                + "  then\n"
-                + "    @act1 user_balance ≔ user_balance + held_funds\n"
-                + "    @act2 held_funds ≔ 0\n"
-                + "    @act3 step ≔ 1\n"
-                + "  end\n\n"
-                + "  event " + s1.compEvent + "\n"
-                + "  refines abort_saga\n"
-                + "  where\n"
-                + "    @grd1 status = COMPENSATING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = TRUE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ ABORTED\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + "\n"
-                + "    @act1 status ≔ ABORTED\n"
-                + "    @act2 step ≔ 0\n"
-                + "    @act3 is_comp ≔ FALSE\n"
-                + "  end\n"
-                + "end\n";
+        StringBuilder sb = new StringBuilder();
+        sb.append("machine ").append(p).append("_Sequential\n")
+                .append("refines ").append(p).append("_Abstract\n")
+                .append("sees ").append(p).append("_Context\n")
+                .append("variables\n")
+                .append("  abs_status\n  abs_balance\n  abs_stock\n")
+                .append("  status\n  user_balance\n  held_funds\n  paid_funds\n")
+                .append("  stock_available\n  stock_reserved\n  stock_sold\n")
+                .append("  step\n  is_comp\n  retry_count\n");
+        if (s.hasTimeout()) {
+            sb.append("  elapsed_time\n");
+        }
+
+        sb.append("invariants\n")
+                .append("  @inv_m1_1 status ∈ SAGA_STATE\n")
+                .append("  @inv_m1_2 user_balance ∈ ℕ\n")
+                .append("  @inv_m1_3 held_funds ∈ ℕ\n")
+                .append("  @inv_m1_4 paid_funds ∈ ℕ\n")
+                .append("  @inv_m1_5 stock_available ∈ ℕ\n")
+                .append("  @inv_m1_6 stock_reserved ∈ ℕ\n")
+                .append("  @inv_m1_7 stock_sold ∈ ℕ\n")
+                .append("  @inv_m1_8 user_balance + held_funds + paid_funds = ").append(r1).append('\n')
+                .append("  @inv_m1_9 stock_available + stock_reserved + stock_sold = ").append(r2).append('\n')
+                .append("  @inv_m1_10 step ∈ 0‥").append(n).append('\n')
+                .append("  @inv_m1_11 is_comp ∈ BOOL\n")
+                .append("  @inv_m1_12 retry_count ∈ 0‥MAX_RETRIES\n")
+                .append("  @inv_m1_13 status = COMPENSATING ⇔ is_comp = TRUE\n")
+                .append("  @inv_m1_14 is_comp = TRUE ⇒ step ∈ 1‥").append(k).append('\n');
+
+        int invIdx = 15;
+        for (int j = 0; j <= n; j++) {
+            sb.append("  @inv_m1_").append(invIdx++).append(" step = ").append(j).append(" ⇒ ");
+            if (j < a) {
+                sb.append("user_balance = ").append(r1)
+                        .append(" ∧ held_funds = 0 ∧ paid_funds = 0 ∧ stock_available = ").append(r2)
+                        .append(" ∧ stock_reserved = 0 ∧ stock_sold = 0\n");
+            } else if (j < piv) {
+                sb.append("user_balance = ").append(r1).append(" − ").append(c1)
+                        .append(" ∧ held_funds = ").append(c1)
+                        .append(" ∧ paid_funds = 0 ∧ stock_available = ").append(r2)
+                        .append(" ∧ stock_reserved = 0 ∧ stock_sold = 0\n");
+            } else if (j < n) {
+                sb.append("user_balance = ").append(r1).append(" − ").append(c1)
+                        .append(" ∧ held_funds = 0 ∧ paid_funds = ").append(c1)
+                        .append(" ∧ stock_available = ").append(r2).append(" − ").append(c2)
+                        .append(" ∧ stock_reserved = ").append(c2)
+                        .append(" ∧ stock_sold = 0\n");
+            } else {
+                sb.append("user_balance = ").append(r1).append(" − ").append(c1)
+                        .append(" ∧ held_funds = 0 ∧ paid_funds = ").append(c1)
+                        .append(" ∧ stock_available = ").append(r2).append(" − ").append(c2)
+                        .append(" ∧ stock_reserved = 0 ∧ stock_sold = ").append(c2).append('\n');
+            }
+        }
+        sb.append("  @inv_m1_").append(invIdx++).append(" status = COMMITTED ⇔ step = ").append(n).append('\n');
+        sb.append("  @inv_m1_").append(invIdx++).append(" status = ABORTED ⇒ step = 0\n");
+        sb.append("  @inv_m1_").append(invIdx).append(" status = INIT ⇒ step = 0\n");
+        if (s.hasTimeout()) {
+            sb.append("  @inv_m1_timeout elapsed_time ∈ 0‥MAX_TIMEOUT\n");
+        }
+        sb.append("  @glue1 abs_status = INIT ⇔ status = INIT\n")
+                .append("  @glue2 abs_status = PENDING ⇔ status ∈ {PENDING, COMPENSATING}\n")
+                .append("  @glue3 abs_status = COMMITTED ⇔ status = COMMITTED\n")
+                .append("  @glue4 abs_status = ABORTED ⇔ status = ABORTED\n")
+                .append("  @glue5 abs_status = COMMITTED ⇒ abs_balance = user_balance ∧ abs_stock = stock_available\n")
+                .append("  @glue6 abs_status = ABORTED ⇒ abs_balance = user_balance ∧ abs_stock = stock_available\n")
+                .append("  @glue7 status = COMPENSATING ⇒ abs_status = PENDING\n");
+
+        sb.append("events\n");
+        appendInitEvent(sb, s, false, false);
+        appendStartSagaEvent(sb, s, false, false);
+
+        // Forward events for steps 1..N
+        for (SagaSpec.StepSpec st : s.steps) {
+            appendForwardStepEvent(sb, s, st, false, false);
+        }
+        // Retry events for all RETRIABLE steps
+        for (SagaSpec.StepSpec st : s.steps) {
+            if (st.kind == SagaSpec.StepKind.RETRIABLE) {
+                appendRetryEvent(sb, s, st, false, false);
+            }
+        }
+        // Fail events for steps 1..piv (COMPENSATABLE + PIVOT)
+        for (int i = 0; i < piv; i++) {
+            appendFailEvent(sb, s, s.steps.get(i), false, false);
+        }
+        // Compensation events in reverse order: k .. 1
+        for (int i = k - 1; i >= 0; i--) {
+            appendCompEvent(sb, s, s.steps.get(i), false, false);
+        }
+        // Optional discrete timeout events
+        if (s.hasTimeout()) {
+            appendTimeoutEvents(sb, s, false, false);
+        }
+
+        sb.append("end\n");
+        return sb.toString();
     }
 
     public static String generateConcurrency(SagaSpec s) {
         String p = s.prefix;
-        String r1 = s.primaryResourceConst;
-        String r2 = s.secondaryResourceConst;
-        String c1 = s.primaryCostConst;
-        String c2 = s.secondaryCostConst;
-        SagaSpec.StepSpec s1 = s.steps.get(0);
-        SagaSpec.StepSpec s2 = s.steps.get(1);
-        SagaSpec.StepSpec s3 = s.steps.get(2);
-        SagaSpec.StepSpec s4 = s.steps.get(3);
+        int k = s.compensatableCount();
+        int piv = s.pivotIndex();
 
-        return "machine " + p + "_Concurrency\n"
-                + "refines " + p + "_Sequential\n"
-                + "sees " + p + "_Context\n"
-                + "variables\n"
-                + "  abs_status\n"
-                + "  abs_balance\n"
-                + "  abs_stock\n"
-                + "  status\n"
-                + "  user_balance\n"
-                + "  held_funds\n"
-                + "  paid_funds\n"
-                + "  stock_available\n"
-                + "  stock_reserved\n"
-                + "  stock_sold\n"
-                + "  step\n"
-                + "  is_comp\n"
-                + "  retry_count\n"
-                + "  sem_lock\n"
-                + "  bg_lock\n"
-                + "  concurrent_tx_count\n"
-                + "invariants\n"
-                + "  @inv_m2_1 sem_lock ∈ BOOL\n"
-                + "  @inv_m2_2 bg_lock ∈ BOOL\n"
-                + "  @inv_m2_3 concurrent_tx_count ∈ 0‥MAX_BG_TX\n"
-                + "  @inv_m2_4 sem_lock = TRUE ⇔ status ∈ {PENDING, COMPENSATING}\n"
-                + "  @inv_m2_5 ¬(sem_lock = TRUE ∧ bg_lock = TRUE)\n"
-                + "  @inv_m2_6 bg_lock = TRUE ⇒ status ∈ {INIT, COMMITTED, ABORTED}\n"
-                + "events\n"
-                + "  event INITIALISATION\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ INIT\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + "\n"
-                + "    @act1 status ≔ INIT\n"
-                + "    @act2 user_balance ≔ " + r1 + "\n"
-                + "    @act3 held_funds ≔ 0\n"
-                + "    @act4 paid_funds ≔ 0\n"
-                + "    @act5 stock_available ≔ " + r2 + "\n"
-                + "    @act6 stock_reserved ≔ 0\n"
-                + "    @act7 stock_sold ≔ 0\n"
-                + "    @act8 step ≔ 0\n"
-                + "    @act9 is_comp ≔ FALSE\n"
-                + "    @act10 retry_count ≔ 0\n"
-                + "    @act11 sem_lock ≔ FALSE\n"
-                + "    @act12 bg_lock ≔ FALSE\n"
-                + "    @act13 concurrent_tx_count ≔ 0\n"
-                + "  end\n\n"
-                + "  event start_saga\n"
-                + "  refines start_saga\n"
-                + "  where\n"
-                + "    @grd1 status = INIT\n"
-                + "    @grd_lock bg_lock = FALSE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ PENDING\n"
-                + "    @act1 status ≔ PENDING\n"
-                + "    @act2 step ≔ 0\n"
-                + "    @act3 is_comp ≔ FALSE\n"
-                + "    @act4 sem_lock ≔ TRUE\n"
-                + "  end\n\n"
-                + "  event " + s1.txEvent + "\n"
-                + "  refines " + s1.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 0\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 step ≔ 1\n"
-                + "  end\n\n"
-                + "  event " + s2.txEvent + "\n"
-                + "  refines " + s2.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 user_balance ≔ user_balance − " + c1 + "\n"
-                + "    @act2 held_funds ≔ " + c1 + "\n"
-                + "    @act3 step ≔ 2\n"
-                + "  end\n\n"
-                + "  event " + s3.txEvent + "\n"
-                + "  refines " + s3.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 held_funds ≔ 0\n"
-                + "    @act2 paid_funds ≔ " + c1 + "\n"
-                + "    @act3 stock_available ≔ stock_available − " + c2 + "\n"
-                + "    @act4 stock_reserved ≔ " + c2 + "\n"
-                + "    @act5 step ≔ 3\n"
-                + "  end\n\n"
-                + "  event " + s4.txEvent + "\n"
-                + "  refines " + s4.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 3\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ COMMITTED\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + " − " + c1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + " − " + c2 + "\n"
-                + "    @act1 status ≔ COMMITTED\n"
-                + "    @act2 stock_reserved ≔ 0\n"
-                + "    @act3 stock_sold ≔ " + c2 + "\n"
-                + "    @act4 step ≔ 4\n"
-                + "    @act5 sem_lock ≔ FALSE\n"
-                + "  end\n\n"
-                + "  event " + s4.retryEvent + "\n"
-                + "  refines " + s4.retryEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 3\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd4 retry_count < MAX_RETRIES\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 retry_count ≔ retry_count + 1\n"
-                + "  end\n\n"
-                + "  event " + s1.failEvent + "\n"
-                + "  refines " + s1.failEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 0\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ ABORTED\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + "\n"
-                + "    @act1 status ≔ ABORTED\n"
-                + "    @act2 sem_lock ≔ FALSE\n"
-                + "  end\n\n"
-                + "  event " + s2.failEvent + "\n"
-                + "  refines " + s2.failEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 status ≔ COMPENSATING\n"
-                + "    @act2 is_comp ≔ TRUE\n"
-                + "  end\n\n"
-                + "  event " + s3.failEvent + "\n"
-                + "  refines " + s3.failEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 status ≔ COMPENSATING\n"
-                + "    @act2 is_comp ≔ TRUE\n"
-                + "  end\n\n"
-                + "  event " + s2.compEvent + "\n"
-                + "  refines " + s2.compEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = COMPENSATING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = TRUE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 user_balance ≔ user_balance + held_funds\n"
-                + "    @act2 held_funds ≔ 0\n"
-                + "    @act3 step ≔ 1\n"
-                + "  end\n\n"
-                + "  event " + s1.compEvent + "\n"
-                + "  refines " + s1.compEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = COMPENSATING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = TRUE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ ABORTED\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + "\n"
-                + "    @act1 status ≔ ABORTED\n"
-                + "    @act2 step ≔ 0\n"
-                + "    @act3 is_comp ≔ FALSE\n"
-                + "    @act4 sem_lock ≔ FALSE\n"
-                + "  end\n\n"
-                + "  event bg_saga_acquire_lock\n"
-                + "  where\n"
-                + "    @grd1 sem_lock = FALSE\n"
-                + "    @grd2 bg_lock = FALSE\n"
-                + "    @grd_bound concurrent_tx_count < MAX_BG_TX\n"
-                + "  then\n"
-                + "    @act1 bg_lock ≔ TRUE\n"
-                + "    @act2 concurrent_tx_count ≔ concurrent_tx_count + 1\n"
-                + "  end\n\n"
-                + "  event bg_saga_release_lock\n"
-                + "  where\n"
-                + "    @grd1 bg_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 bg_lock ≔ FALSE\n"
-                + "  end\n"
-                + "end\n";
+        StringBuilder sb = new StringBuilder();
+        sb.append("machine ").append(p).append("_Concurrency\n")
+                .append("refines ").append(p).append("_Sequential\n")
+                .append("sees ").append(p).append("_Context\n")
+                .append("variables\n")
+                .append("  abs_status\n  abs_balance\n  abs_stock\n")
+                .append("  status\n  user_balance\n  held_funds\n  paid_funds\n")
+                .append("  stock_available\n  stock_reserved\n  stock_sold\n")
+                .append("  step\n  is_comp\n  retry_count\n");
+        if (s.hasTimeout()) {
+            sb.append("  elapsed_time\n");
+        }
+        sb.append("  sem_lock\n  bg_lock\n  concurrent_tx_count\n")
+                .append("invariants\n")
+                .append("  @inv_m2_1 sem_lock ∈ BOOL\n")
+                .append("  @inv_m2_2 bg_lock ∈ BOOL\n")
+                .append("  @inv_m2_3 concurrent_tx_count ∈ 0‥MAX_BG_TX\n")
+                .append("  @inv_m2_4 sem_lock = TRUE ⇔ status ∈ {PENDING, COMPENSATING}\n")
+                .append("  @inv_m2_5 ¬(sem_lock = TRUE ∧ bg_lock = TRUE)\n")
+                .append("  @inv_m2_6 bg_lock = TRUE ⇒ status ∈ {INIT, COMMITTED, ABORTED}\n")
+                .append("events\n");
+
+        appendInitEvent(sb, s, true, false);
+        appendStartSagaEvent(sb, s, true, false);
+
+        for (SagaSpec.StepSpec st : s.steps) {
+            appendForwardStepEvent(sb, s, st, true, false);
+        }
+        for (SagaSpec.StepSpec st : s.steps) {
+            if (st.kind == SagaSpec.StepKind.RETRIABLE) {
+                appendRetryEvent(sb, s, st, true, false);
+            }
+        }
+        for (int i = 0; i < piv; i++) {
+            appendFailEvent(sb, s, s.steps.get(i), true, false);
+        }
+        for (int i = k - 1; i >= 0; i--) {
+            appendCompEvent(sb, s, s.steps.get(i), true, false);
+        }
+        if (s.hasTimeout()) {
+            appendTimeoutEvents(sb, s, true, false);
+        }
+        appendBackgroundLockEvents(sb, false);
+
+        sb.append("end\n");
+        return sb.toString();
     }
 
     public static String generateAsyncMessaging(SagaSpec s) {
         String p = s.prefix;
-        String r1 = s.primaryResourceConst;
-        String r2 = s.secondaryResourceConst;
-        String c1 = s.primaryCostConst;
-        String c2 = s.secondaryCostConst;
-        SagaSpec.StepSpec s1 = s.steps.get(0);
-        SagaSpec.StepSpec s2 = s.steps.get(1);
-        SagaSpec.StepSpec s3 = s.steps.get(2);
-        SagaSpec.StepSpec s4 = s.steps.get(3);
+        int k = s.compensatableCount();
+        int piv = s.pivotIndex();
+        int a = s.asyncStepIndex();
 
-        return "machine " + p + "_AsyncMessaging\n"
-                + "refines " + p + "_Concurrency\n"
-                + "sees " + p + "_Context\n"
-                + "variables\n"
-                + "  abs_status\n"
-                + "  abs_balance\n"
-                + "  abs_stock\n"
-                + "  status\n"
-                + "  user_balance\n"
-                + "  held_funds\n"
-                + "  paid_funds\n"
-                + "  stock_available\n"
-                + "  stock_reserved\n"
-                + "  stock_sold\n"
-                + "  step\n"
-                + "  is_comp\n"
-                + "  retry_count\n"
-                + "  sem_lock\n"
-                + "  bg_lock\n"
-                + "  concurrent_tx_count\n"
-                + "  pay_req_in_queue\n"
-                + "  pay_processed\n"
-                + "  comp_req_in_queue\n"
-                + "  comp_processed\n"
-                + "  dup_msg_ignored\n"
-                + "invariants\n"
-                + "  @inv_m3_1 pay_req_in_queue ∈ BOOL\n"
-                + "  @inv_m3_2 pay_processed ∈ BOOL\n"
-                + "  @inv_m3_3 comp_req_in_queue ∈ BOOL\n"
-                + "  @inv_m3_4 comp_processed ∈ BOOL\n"
-                + "  @inv_m3_5 dup_msg_ignored ∈ 0‥MAX_DUP_MSGS\n"
-                + "  @inv_m3_6 pay_req_in_queue = TRUE ⇒ status = PENDING ∧ step = 1 ∧ pay_processed = FALSE\n"
-                + "  @inv_m3_7 (status = PENDING ∧ is_comp = FALSE ∧ pay_processed = TRUE) ⇒ step ≥ 2\n"
-                + "  @inv_m3_8 comp_req_in_queue = TRUE ⇒ status = COMPENSATING ∧ step = 2 ∧ comp_processed = FALSE\n"
-                + "  @inv_m3_9 comp_processed = TRUE ⇒ status ∈ {COMPENSATING, ABORTED} ∧ step ≤ 1\n"
-                + "events\n"
-                + "  event INITIALISATION\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ INIT\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + "\n"
-                + "    @act1 status ≔ INIT\n"
-                + "    @act2 user_balance ≔ " + r1 + "\n"
-                + "    @act3 held_funds ≔ 0\n"
-                + "    @act4 paid_funds ≔ 0\n"
-                + "    @act5 stock_available ≔ " + r2 + "\n"
-                + "    @act6 stock_reserved ≔ 0\n"
-                + "    @act7 stock_sold ≔ 0\n"
-                + "    @act8 step ≔ 0\n"
-                + "    @act9 is_comp ≔ FALSE\n"
-                + "    @act10 retry_count ≔ 0\n"
-                + "    @act11 sem_lock ≔ FALSE\n"
-                + "    @act12 bg_lock ≔ FALSE\n"
-                + "    @act13 concurrent_tx_count ≔ 0\n"
-                + "    @act14 pay_req_in_queue ≔ FALSE\n"
-                + "    @act15 pay_processed ≔ FALSE\n"
-                + "    @act16 comp_req_in_queue ≔ FALSE\n"
-                + "    @act17 comp_processed ≔ FALSE\n"
-                + "    @act18 dup_msg_ignored ≔ 0\n"
-                + "  end\n\n"
-                + "  event start_saga\n"
-                + "  refines start_saga\n"
-                + "  where\n"
-                + "    @grd1 status = INIT\n"
-                + "    @grd_lock bg_lock = FALSE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ PENDING\n"
-                + "    @act1 status ≔ PENDING\n"
-                + "    @act2 step ≔ 0\n"
-                + "    @act3 is_comp ≔ FALSE\n"
-                + "    @act4 sem_lock ≔ TRUE\n"
-                + "    @act5 pay_req_in_queue ≔ FALSE\n"
-                + "    @act6 pay_processed ≔ FALSE\n"
-                + "    @act7 comp_req_in_queue ≔ FALSE\n"
-                + "    @act8 comp_processed ≔ FALSE\n"
-                + "  end\n\n"
-                + "  event " + s1.txEvent + "\n"
-                + "  refines " + s1.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 0\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 step ≔ 1\n"
-                + "    @act2 pay_req_in_queue ≔ TRUE\n"
-                + "  end\n\n"
-                + "  event " + s2.txEvent + "\n"
-                + "  refines " + s2.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "    @grd_msg pay_req_in_queue = TRUE\n"
-                + "    @grd_idem pay_processed = FALSE\n"
-                + "  then\n"
-                + "    @act1 user_balance ≔ user_balance − " + c1 + "\n"
-                + "    @act2 held_funds ≔ " + c1 + "\n"
-                + "    @act3 step ≔ 2\n"
-                + "    @act4 pay_req_in_queue ≔ FALSE\n"
-                + "    @act5 pay_processed ≔ TRUE\n"
-                + "  end\n\n"
-                + "  event duplicate_payment_delivery\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "    @grd_idem pay_processed = TRUE\n"
-                + "    @grd_bound dup_msg_ignored < MAX_DUP_MSGS\n"
-                + "  then\n"
-                + "    @act1 dup_msg_ignored ≔ dup_msg_ignored + 1\n"
-                + "  end\n\n"
-                + "  event " + s3.txEvent + "\n"
-                + "  refines " + s3.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 held_funds ≔ 0\n"
-                + "    @act2 paid_funds ≔ " + c1 + "\n"
-                + "    @act3 stock_available ≔ stock_available − " + c2 + "\n"
-                + "    @act4 stock_reserved ≔ " + c2 + "\n"
-                + "    @act5 step ≔ 3\n"
-                + "  end\n\n"
-                + "  event " + s4.txEvent + "\n"
-                + "  refines " + s4.txEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 3\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ COMMITTED\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + " − " + c1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + " − " + c2 + "\n"
-                + "    @act1 status ≔ COMMITTED\n"
-                + "    @act2 stock_reserved ≔ 0\n"
-                + "    @act3 stock_sold ≔ " + c2 + "\n"
-                + "    @act4 step ≔ 4\n"
-                + "    @act5 sem_lock ≔ FALSE\n"
-                + "  end\n\n"
-                + "  event " + s4.retryEvent + "\n"
-                + "  refines " + s4.retryEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 3\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd4 retry_count < MAX_RETRIES\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 retry_count ≔ retry_count + 1\n"
-                + "  end\n\n"
-                + "  event " + s1.failEvent + "\n"
-                + "  refines " + s1.failEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 0\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ ABORTED\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + "\n"
-                + "    @act1 status ≔ ABORTED\n"
-                + "    @act2 sem_lock ≔ FALSE\n"
-                + "  end\n\n"
-                + "  event " + s2.failEvent + "\n"
-                + "  refines " + s2.failEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 status ≔ COMPENSATING\n"
-                + "    @act2 is_comp ≔ TRUE\n"
-                + "    @act3 pay_req_in_queue ≔ FALSE\n"
-                + "  end\n\n"
-                + "  event " + s3.failEvent + "\n"
-                + "  refines " + s3.failEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = PENDING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = FALSE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 status ≔ COMPENSATING\n"
-                + "    @act2 is_comp ≔ TRUE\n"
-                + "    @act3 comp_req_in_queue ≔ TRUE\n"
-                + "  end\n\n"
-                + "  event " + s2.compEvent + "\n"
-                + "  refines " + s2.compEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = COMPENSATING\n"
-                + "    @grd2 step = 2\n"
-                + "    @grd3 is_comp = TRUE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "    @grd_msg comp_req_in_queue = TRUE\n"
-                + "    @grd_idem comp_processed = FALSE\n"
-                + "  then\n"
-                + "    @act1 user_balance ≔ user_balance + held_funds\n"
-                + "    @act2 held_funds ≔ 0\n"
-                + "    @act3 step ≔ 1\n"
-                + "    @act4 comp_req_in_queue ≔ FALSE\n"
-                + "    @act5 comp_processed ≔ TRUE\n"
-                + "  end\n\n"
-                + "  event duplicate_compensation_delivery\n"
-                + "  where\n"
-                + "    @grd1 status = COMPENSATING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = TRUE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "    @grd_idem comp_processed = TRUE\n"
-                + "    @grd_bound dup_msg_ignored < MAX_DUP_MSGS\n"
-                + "  then\n"
-                + "    @act1 dup_msg_ignored ≔ dup_msg_ignored + 1\n"
-                + "  end\n\n"
-                + "  event " + s1.compEvent + "\n"
-                + "  refines " + s1.compEvent + "\n"
-                + "  where\n"
-                + "    @grd1 status = COMPENSATING\n"
-                + "    @grd2 step = 1\n"
-                + "    @grd3 is_comp = TRUE\n"
-                + "    @grd_lock sem_lock = TRUE\n"
-                + "  then\n"
-                + "    @act_abs1 abs_status ≔ ABORTED\n"
-                + "    @act_abs2 abs_balance ≔ " + r1 + "\n"
-                + "    @act_abs3 abs_stock ≔ " + r2 + "\n"
-                + "    @act1 status ≔ ABORTED\n"
-                + "    @act2 step ≔ 0\n"
-                + "    @act3 is_comp ≔ FALSE\n"
-                + "    @act4 sem_lock ≔ FALSE\n"
-                + "  end\n\n"
-                + "  event bg_saga_acquire_lock\n"
-                + "  refines bg_saga_acquire_lock\n"
-                + "  where\n"
-                + "    @grd1 sem_lock = FALSE\n"
-                + "    @grd2 bg_lock = FALSE\n"
-                + "    @grd_bound concurrent_tx_count < MAX_BG_TX\n"
-                + "  then\n"
-                + "    @act1 bg_lock ≔ TRUE\n"
-                + "    @act2 concurrent_tx_count ≔ concurrent_tx_count + 1\n"
-                + "  end\n\n"
-                + "  event bg_saga_release_lock\n"
-                + "  refines bg_saga_release_lock\n"
-                + "  where\n"
-                + "    @grd1 bg_lock = TRUE\n"
-                + "  then\n"
-                + "    @act1 bg_lock ≔ FALSE\n"
-                + "  end\n"
-                + "end\n";
+        StringBuilder sb = new StringBuilder();
+        sb.append("machine ").append(p).append("_AsyncMessaging\n")
+                .append("refines ").append(p).append("_Concurrency\n")
+                .append("sees ").append(p).append("_Context\n")
+                .append("variables\n")
+                .append("  abs_status\n  abs_balance\n  abs_stock\n")
+                .append("  status\n  user_balance\n  held_funds\n  paid_funds\n")
+                .append("  stock_available\n  stock_reserved\n  stock_sold\n")
+                .append("  step\n  is_comp\n  retry_count\n");
+        if (s.hasTimeout()) {
+            sb.append("  elapsed_time\n");
+        }
+        sb.append("  sem_lock\n  bg_lock\n  concurrent_tx_count\n")
+                .append("  pay_req_in_queue\n  pay_processed\n  comp_req_in_queue\n  comp_processed\n  dup_msg_ignored\n")
+                .append("invariants\n")
+                .append("  @inv_m3_1 pay_req_in_queue ∈ BOOL\n")
+                .append("  @inv_m3_2 pay_processed ∈ BOOL\n")
+                .append("  @inv_m3_3 comp_req_in_queue ∈ BOOL\n")
+                .append("  @inv_m3_4 comp_processed ∈ BOOL\n")
+                .append("  @inv_m3_5 dup_msg_ignored ∈ 0‥MAX_DUP_MSGS\n")
+                .append("  @inv_m3_6 pay_req_in_queue = TRUE ⇒ status = PENDING ∧ step = ").append(a - 1).append(" ∧ pay_processed = FALSE\n")
+                .append("  @inv_m3_7 (status = PENDING ∧ is_comp = FALSE ∧ pay_processed = TRUE) ⇒ step ≥ ").append(a).append('\n')
+                .append("  @inv_m3_8 comp_req_in_queue = TRUE ⇒ status = COMPENSATING ∧ step = ").append(a).append(" ∧ comp_processed = FALSE\n")
+                .append("  @inv_m3_9 comp_processed = TRUE ⇒ status ∈ {COMPENSATING, ABORTED} ∧ step ≤ ").append(a - 1).append('\n')
+                .append("events\n");
+
+        appendInitEvent(sb, s, true, true);
+        appendStartSagaEvent(sb, s, true, true);
+
+        for (SagaSpec.StepSpec st : s.steps) {
+            appendForwardStepEvent(sb, s, st, true, true);
+            if (st.index == a) {
+                sb.append("  event duplicate_payment_delivery\n")
+                        .append("  where\n")
+                        .append("    @grd1 status = PENDING\n")
+                        .append("    @grd2 pay_processed = TRUE\n")
+                        .append("    @grd3 dup_msg_ignored < MAX_DUP_MSGS\n")
+                        .append("  then\n")
+                        .append("    @act1 dup_msg_ignored ≔ dup_msg_ignored + 1\n")
+                        .append("  end\n\n");
+            }
+        }
+        for (SagaSpec.StepSpec st : s.steps) {
+            if (st.kind == SagaSpec.StepKind.RETRIABLE) {
+                appendRetryEvent(sb, s, st, true, true);
+            }
+        }
+        for (int i = 0; i < piv; i++) {
+            appendFailEvent(sb, s, s.steps.get(i), true, true);
+        }
+        for (int i = k - 1; i >= 0; i--) {
+            SagaSpec.StepSpec st = s.steps.get(i);
+            appendCompEvent(sb, s, st, true, true);
+            if (st.index == a) {
+                sb.append("  event duplicate_compensation_delivery\n")
+                        .append("  where\n")
+                        .append("    @grd1 status ∈ {COMPENSATING, ABORTED}\n")
+                        .append("    @grd2 comp_processed = TRUE\n")
+                        .append("    @grd3 dup_msg_ignored < MAX_DUP_MSGS\n")
+                        .append("  then\n")
+                        .append("    @act1 dup_msg_ignored ≔ dup_msg_ignored + 1\n")
+                        .append("  end\n\n");
+            }
+        }
+        if (s.hasTimeout()) {
+            appendTimeoutEvents(sb, s, true, true);
+        }
+        appendBackgroundLockEvents(sb, true);
+
+        sb.append("end\n");
+        return sb.toString();
     }
 
     public static String generateContextMC(SagaSpec s) {
         String p = s.prefix;
-        return "context " + p + "_Context_MC\n"
-                + "extends " + p + "_Context\n"
-                + "axioms\n"
-                + "  @mc1 " + s.primaryResourceConst + " = " + s.initialPrimary + "\n"
-                + "  @mc2 " + s.secondaryResourceConst + " = " + s.initialSecondary + "\n"
-                + "  @mc3 " + s.primaryCostConst + " = " + s.orderPrimaryCost + "\n"
-                + "  @mc4 " + s.secondaryCostConst + " = " + s.orderSecondaryCost + "\n"
-                + "  @mc5 MAX_RETRIES = " + s.maxRetries + "\n"
-                + "  @mc6 MAX_BG_TX = " + s.maxBgTx + "\n"
-                + "  @mc7 MAX_DUP_MSGS = " + s.maxDupMsgs + "\n"
-                + "end\n";
+        StringBuilder sb = new StringBuilder();
+        sb.append("context ").append(p).append("_Context_MC\n")
+                .append("extends ").append(p).append("_Context\n")
+                .append("axioms\n")
+                .append("  @mc1 ").append(s.primaryResourceConst).append(" = ").append(s.initialPrimary).append('\n')
+                .append("  @mc2 ").append(s.secondaryResourceConst).append(" = ").append(s.initialSecondary).append('\n')
+                .append("  @mc3 ").append(s.primaryCostConst).append(" = ").append(s.orderPrimaryCost).append('\n')
+                .append("  @mc4 ").append(s.secondaryCostConst).append(" = ").append(s.orderSecondaryCost).append('\n')
+                .append("  @mc5 MAX_RETRIES = ").append(s.maxRetries).append('\n')
+                .append("  @mc6 MAX_BG_TX = ").append(s.maxBgTx).append('\n')
+                .append("  @mc7 MAX_DUP_MSGS = ").append(s.maxDupMsgs).append('\n');
+        if (s.hasTimeout()) {
+            sb.append("  @mc8 MAX_TIMEOUT = ").append(s.maxTimeout).append('\n');
+        }
+        sb.append("end\n");
+        return sb.toString();
     }
 
     public static String generateMachineMC(SagaSpec s) {
         String p = s.prefix;
-        SagaSpec.StepSpec s1 = s.steps.get(0);
-        SagaSpec.StepSpec s2 = s.steps.get(1);
-        SagaSpec.StepSpec s3 = s.steps.get(2);
-        SagaSpec.StepSpec s4 = s.steps.get(3);
+        int k = s.compensatableCount();
+        int piv = s.pivotIndex();
+        int a = s.asyncStepIndex();
 
-        String[] events = {
-            "INITIALISATION",
-            "start_saga",
-            s1.txEvent,
-            s2.txEvent,
-            "duplicate_payment_delivery",
-            s3.txEvent,
-            s4.txEvent,
-            s4.retryEvent,
-            s1.failEvent,
-            s2.failEvent,
-            s3.failEvent,
-            s2.compEvent,
-            "duplicate_compensation_delivery",
-            s1.compEvent,
-            "bg_saga_acquire_lock",
-            "bg_saga_release_lock"
-        };
+        List<String> eventNames = new ArrayList<>();
+        eventNames.add("INITIALISATION");
+        eventNames.add("start_saga");
+        for (SagaSpec.StepSpec st : s.steps) {
+            eventNames.add(st.txEvent);
+            if (st.index == a) {
+                eventNames.add("duplicate_payment_delivery");
+            }
+        }
+        for (SagaSpec.StepSpec st : s.steps) {
+            if (st.kind == SagaSpec.StepKind.RETRIABLE) {
+                eventNames.add(st.retryEvent);
+            }
+        }
+        for (int i = 0; i < piv; i++) {
+            eventNames.add(s.steps.get(i).failEvent);
+        }
+        for (int i = k - 1; i >= 0; i--) {
+            SagaSpec.StepSpec st = s.steps.get(i);
+            eventNames.add(st.compEvent);
+            if (st.index == a) {
+                eventNames.add("duplicate_compensation_delivery");
+            }
+        }
+        if (s.hasTimeout()) {
+            eventNames.add("tick_clock");
+            eventNames.add("timeout_abort_at_start");
+            eventNames.add("timeout_trigger_comp_at_async");
+            if (k > 1) {
+                eventNames.add("timeout_trigger_comp_other");
+            }
+        }
+        eventNames.add("bg_saga_acquire_lock");
+        eventNames.add("bg_saga_release_lock");
 
         StringBuilder sb = new StringBuilder();
         sb.append("machine ").append(p).append("_MC\n")
                 .append("refines ").append(p).append("_AsyncMessaging\n")
                 .append("sees ").append(p).append("_Context_MC\n")
                 .append("variables\n")
-                .append("  abs_status\n")
-                .append("  abs_balance\n")
-                .append("  abs_stock\n")
-                .append("  status\n")
-                .append("  user_balance\n")
-                .append("  held_funds\n")
-                .append("  paid_funds\n")
-                .append("  stock_available\n")
-                .append("  stock_reserved\n")
-                .append("  stock_sold\n")
-                .append("  step\n")
-                .append("  is_comp\n")
-                .append("  retry_count\n")
-                .append("  sem_lock\n")
-                .append("  bg_lock\n")
-                .append("  concurrent_tx_count\n")
-                .append("  pay_req_in_queue\n")
-                .append("  pay_processed\n")
-                .append("  comp_req_in_queue\n")
-                .append("  comp_processed\n")
-                .append("  dup_msg_ignored\n")
+                .append("  abs_status\n  abs_balance\n  abs_stock\n")
+                .append("  status\n  user_balance\n  held_funds\n  paid_funds\n")
+                .append("  stock_available\n  stock_reserved\n  stock_sold\n")
+                .append("  step\n  is_comp\n  retry_count\n");
+        if (s.hasTimeout()) {
+            sb.append("  elapsed_time\n");
+        }
+        sb.append("  sem_lock\n  bg_lock\n  concurrent_tx_count\n")
+                .append("  pay_req_in_queue\n  pay_processed\n  comp_req_in_queue\n  comp_processed\n  dup_msg_ignored\n")
                 .append("events\n");
-        for (int i = 0; i < events.length; i++) {
-            sb.append("  event ").append(events[i]).append('\n')
-                    .append("  extends ").append(events[i]).append('\n')
-                    .append("  end\n");
-            if (i + 1 < events.length) {
-                sb.append('\n');
-            }
+
+        for (String ev : eventNames) {
+            sb.append("  event ").append(ev).append('\n')
+                    .append("  extends ").append(ev).append('\n')
+                    .append("  end\n\n");
         }
         sb.append("end\n");
         return sb.toString();
     }
 
-    /**
-     * Derives the Model-Based Conformance Test Oracle & Guard-Decomposition catalog (T+ / T-)
-     * directly from the Event-B M3 model (Algorithm 1 in Section 3.4).
-     */
-    public static String generateConformanceOracleCatalog(SagaSpec s) {
-        SagaSpec.StepSpec s1 = s.steps.get(0);
-        SagaSpec.StepSpec s2 = s.steps.get(1);
-        SagaSpec.StepSpec s3 = s.steps.get(2);
-        SagaSpec.StepSpec s4 = s.steps.get(3);
+    // ---- Helper event emitters ----
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("# Model-Derived Conformance Oracles & Guard-Decomposed Test Cases\n\n");
-        sb.append("- **Saga:** ").append(s.sagaTitle).append(" (`").append(s.prefix).append("`)\n");
-        sb.append("- **State Abstraction:** $\\alpha(\\sigma) = (\\text{status}, \\text{step}, \\text{is\\_comp}, \\text{user\\_balance}, \\text{held\\_funds}, \\text{paid\\_funds}, \\text{stock\\_available}, \\text{stock\\_reserved}, \\text{stock\\_sold}, \\text{sem\\_lock}, \\text{bg\\_lock}, \\text{pay\\_processed}, \\text{comp\\_processed})$\n");
-        sb.append("- **Post-State Oracle:** $O_e(s, x, \\hat{s}') \\triangleq A_e(s, x, \\hat{s}') \\land I(\\hat{s}')$\n\n");
-        sb.append("## Core Invariant Oracles ($I(\\hat{s}')$)\n\n");
-        sb.append("1. `I_CONS_FUNDS`: `user_balance + held_funds + paid_funds == ").append(s.primaryResourceConst).append("`\n");
-        sb.append("2. `I_CONS_STOCK`: `stock_available + stock_reserved + stock_sold == ").append(s.secondaryResourceConst).append("`\n");
-        sb.append("3. `I_SEM_LOCK`: `sem_lock == (status in {PENDING, COMPENSATING})`\n");
-        sb.append("4. `I_MUTEX`: `!(sem_lock && bg_lock)`\n");
-        sb.append("5. `I_ATOM_COMMIT`: `(status == COMMITTED) => (step == 4 && user_balance == INITIAL - COST && stock_available == INITIAL - QTY)`\n");
-        sb.append("6. `I_ATOM_ABORT`: `(status == ABORTED) => (step == 0 && user_balance == INITIAL && stock_available == INITIAL)`\n");
-        sb.append("7. `I_IDEM_PAY`: `(status == PENDING && !is_comp && pay_processed) => step >= 2`\n");
-        sb.append("8. `I_IDEM_COMP`: `comp_processed => (status in {COMPENSATING, ABORTED} && step <= 1)`\n\n");
-        sb.append("## Guard-Decomposed Test Suite ($T^+$ Positive / $T^-$ Negative)\n\n");
-        sb.append("| Test ID | Category | Target Event | Guard Tested / Violated | Expected Runtime Behavior |\n");
-        sb.append("|---|---|---|---|---|\n");
-        sb.append("| `TC_P01` | $T^+$ | `start_saga → ").append(s1.txEvent).append(" → ").append(s2.txEvent).append(" → ").append(s3.txEvent).append(" → ").append(s4.txEvent).append("` | All forward guards true | `COMMITTED`, exact resource deduction, `sem_lock=false` |\n");
-        sb.append("| `TC_P02` | $T^+$ | `").append(s4.retryEvent).append("` (up to `MAX_RETRIES`) → `").append(s4.txEvent).append("` | `retry_count < MAX_RETRIES` | Retries succeed after pivot without rollback; `COMMITTED` |\n");
-        sb.append("| `TC_P03` | $T^+$ | `").append(s1.failEvent).append("` | `step = 0` failure | Immediate `ABORTED`, resources unchanged, `sem_lock=false` |\n");
-        sb.append("| `TC_P04` | $T^+$ | `").append(s2.failEvent).append(" → ").append(s1.compEvent).append("` | `step = 1` failure & compensation | Reverse compensation executes `").append(s1.compEvent).append("`; `ABORTED` |\n");
-        sb.append("| `TC_P05` | $T^+$ | `").append(s3.failEvent).append(" → ").append(s2.compEvent).append(" → ").append(s1.compEvent).append("` | `step = 2` failure & reverse chain | Refunds funds then cancels order; full conservation restored |\n");
-        sb.append("| `TC_P06` | $T^+$ | `duplicate_payment_delivery` | `pay_processed = TRUE` | Duplicate payment ignored; balance deducted strictly once |\n");
-        sb.append("| `TC_P07` | $T^+$ | `duplicate_compensation_delivery` | `comp_processed = TRUE` | Duplicate refund ignored; balance never exceeds initial |\n");
-        sb.append("| `TC_P08` | $T^+$ | `bg_saga_acquire_lock` / `bg_saga_release_lock` | `sem_lock = FALSE` | Concurrent background saga runs safely when main saga unlocked |\n");
-        sb.append("| `TC_N01` | $T^-$ | `").append(s2.txEvent).append("` | Violate `step = 1` / `pay_req_in_queue = TRUE` | Rejected (HTTP 409), state unchanged $\\alpha(\\sigma') = s$ |\n");
-        sb.append("| `TC_N02` | $T^-$ | `").append(s3.txEvent).append("` | Violate `step = 2` (skip payment) | Rejected (HTTP 409), state unchanged $\\alpha(\\sigma') = s$ |\n");
-        sb.append("| `TC_N03` | $T^-$ | `").append(s4.txEvent).append("` | Violate `step = 3` (skip pivot) | Rejected (HTTP 409), state unchanged $\\alpha(\\sigma') = s$ |\n");
-        sb.append("| `TC_N04` | $T^-$ | `").append(s1.compEvent).append("` | Violate `step = 1` (compensate out of order at `step = 2`) | Rejected (HTTP 409), prevents mutant `M2` |\n");
-        sb.append("| `TC_N05` | $T^-$ | `").append(s2.compEvent).append("` / `").append(s1.compEvent).append("` | Violate Pivot irreversibility (`step = 3`) | Rejected (HTTP 409), prevents mutant `M5` |\n");
-        sb.append("| `TC_N06` | $T^-$ | `bg_saga_acquire_lock` | Violate `sem_lock = FALSE` while Saga active | Rejected/blocked (HTTP 423), prevents mutant `M4` (Lost Update) |\n");
-        sb.append("| `TC_N07` | $T^-$ | `").append(s4.retryEvent).append("` | Violate `retry_count < MAX_RETRIES` | Rejected (HTTP 429), prevents unbounded retry loop |\n");
-        sb.append("| `TC_N08` | $T^-$ | `start_saga` | Violate `status = INIT` (restart terminal saga) | Rejected (HTTP 409), terminal states immutable |\n");
-        return sb.toString();
+    private static void appendInitEvent(StringBuilder sb, SagaSpec s, boolean m2, boolean m3) {
+        sb.append("  event INITIALISATION\n  then\n")
+                .append("    @act_abs1 abs_status ≔ INIT\n")
+                .append("    @act_abs2 abs_balance ≔ ").append(s.primaryResourceConst).append('\n')
+                .append("    @act_abs3 abs_stock ≔ ").append(s.secondaryResourceConst).append('\n')
+                .append("    @act1 status ≔ INIT\n")
+                .append("    @act2 user_balance ≔ ").append(s.primaryResourceConst).append('\n')
+                .append("    @act3 held_funds ≔ 0\n")
+                .append("    @act4 paid_funds ≔ 0\n")
+                .append("    @act5 stock_available ≔ ").append(s.secondaryResourceConst).append('\n')
+                .append("    @act6 stock_reserved ≔ 0\n")
+                .append("    @act7 stock_sold ≔ 0\n")
+                .append("    @act8 step ≔ 0\n")
+                .append("    @act9 is_comp ≔ FALSE\n")
+                .append("    @act10 retry_count ≔ 0\n");
+        if (s.hasTimeout()) {
+            sb.append("    @act_timeout elapsed_time ≔ 0\n");
+        }
+        if (m2) {
+            sb.append("    @act11 sem_lock ≔ FALSE\n")
+                    .append("    @act12 bg_lock ≔ FALSE\n")
+                    .append("    @act13 concurrent_tx_count ≔ 0\n");
+        }
+        if (m3) {
+            sb.append("    @act14 pay_req_in_queue ≔ FALSE\n")
+                    .append("    @act15 pay_processed ≔ FALSE\n")
+                    .append("    @act16 comp_req_in_queue ≔ FALSE\n")
+                    .append("    @act17 comp_processed ≔ FALSE\n")
+                    .append("    @act18 dup_msg_ignored ≔ 0\n");
+        }
+        sb.append("  end\n\n");
+    }
+
+    private static void appendStartSagaEvent(StringBuilder sb, SagaSpec s, boolean m2, boolean m3) {
+        int a = s.asyncStepIndex();
+        sb.append("  event start_saga\n")
+                .append("  refines start_saga\n")
+                .append("  where\n")
+                .append("    @grd1 status = INIT\n");
+        if (m2) {
+            sb.append("    @grd_lock bg_lock = FALSE\n");
+        }
+        sb.append("  then\n")
+                .append("    @act_abs1 abs_status ≔ PENDING\n")
+                .append("    @act1 status ≔ PENDING\n")
+                .append("    @act2 step ≔ 0\n")
+                .append("    @act3 is_comp ≔ FALSE\n");
+        if (m2) {
+            sb.append("    @act4 sem_lock ≔ TRUE\n");
+        }
+        if (m3) {
+            sb.append("    @act5 pay_req_in_queue ≔ ").append(a == 1 ? "TRUE" : "FALSE").append('\n')
+                    .append("    @act6 pay_processed ≔ FALSE\n")
+                    .append("    @act7 comp_req_in_queue ≔ FALSE\n")
+                    .append("    @act8 comp_processed ≔ FALSE\n");
+        }
+        sb.append("  end\n\n");
+    }
+
+    private static void appendForwardStepEvent(StringBuilder sb, SagaSpec s, SagaSpec.StepSpec st, boolean m2, boolean m3) {
+        int j = st.index;
+        int n = s.steps.size();
+        int piv = s.pivotIndex();
+        int a = s.asyncStepIndex();
+        String r1 = s.primaryResourceConst;
+        String r2 = s.secondaryResourceConst;
+        String c1 = s.primaryCostConst;
+        String c2 = s.secondaryCostConst;
+
+        sb.append("  event ").append(st.txEvent).append('\n');
+        if (j == n) {
+            sb.append("  refines ").append(m2 ? st.txEvent : "commit_saga").append('\n');
+        } else if (m2) {
+            sb.append("  refines ").append(st.txEvent).append('\n');
+        }
+        sb.append("  where\n")
+                .append("    @grd1 status = PENDING\n")
+                .append("    @grd2 step = ").append(j - 1).append('\n')
+                .append("    @grd3 is_comp = FALSE\n");
+        if (m2) {
+            sb.append("    @grd_lock sem_lock = TRUE\n");
+        }
+        if (m3 && j == a) {
+            sb.append("    @grd_msg pay_req_in_queue = TRUE\n")
+                    .append("    @grd_idem pay_processed = FALSE\n");
+        }
+        sb.append("  then\n");
+        if (j == a) {
+            sb.append("    @act1 user_balance ≔ user_balance − ").append(c1).append('\n')
+                    .append("    @act2 held_funds ≔ ").append(c1).append('\n')
+                    .append("    @act3 step ≔ ").append(j).append('\n');
+            if (m3) {
+                sb.append("    @act4 pay_req_in_queue ≔ FALSE\n")
+                        .append("    @act5 pay_processed ≔ TRUE\n");
+            }
+        } else if (j == piv) {
+            sb.append("    @act1 held_funds ≔ 0\n")
+                    .append("    @act2 paid_funds ≔ ").append(c1).append('\n')
+                    .append("    @act3 stock_available ≔ stock_available − ").append(c2).append('\n')
+                    .append("    @act4 stock_reserved ≔ ").append(c2).append('\n')
+                    .append("    @act5 step ≔ ").append(j).append('\n');
+        } else if (j == n) {
+            sb.append("    @act_abs1 abs_status ≔ COMMITTED\n")
+                    .append("    @act_abs2 abs_balance ≔ ").append(r1).append(" − ").append(c1).append('\n')
+                    .append("    @act_abs3 abs_stock ≔ ").append(r2).append(" − ").append(c2).append('\n')
+                    .append("    @act1 status ≔ COMMITTED\n")
+                    .append("    @act2 stock_reserved ≔ 0\n")
+                    .append("    @act3 stock_sold ≔ ").append(c2).append('\n')
+                    .append("    @act4 step ≔ ").append(n).append('\n');
+            if (m2) {
+                sb.append("    @act5 sem_lock ≔ FALSE\n");
+            }
+        } else {
+            sb.append("    @act1 step ≔ ").append(j).append('\n');
+            if (m3 && j == a - 1) {
+                sb.append("    @act2 pay_req_in_queue ≔ TRUE\n");
+            }
+        }
+        sb.append("  end\n\n");
+    }
+
+    private static void appendRetryEvent(StringBuilder sb, SagaSpec s, SagaSpec.StepSpec st, boolean m2, boolean m3) {
+        sb.append("  event ").append(st.retryEvent).append('\n');
+        if (m2) {
+            sb.append("  refines ").append(st.retryEvent).append('\n');
+        }
+        sb.append("  where\n")
+                .append("    @grd1 status = PENDING\n")
+                .append("    @grd2 step = ").append(st.index - 1).append('\n')
+                .append("    @grd3 is_comp = FALSE\n")
+                .append("    @grd4 retry_count < MAX_RETRIES\n");
+        if (m2) {
+            sb.append("    @grd_lock sem_lock = TRUE\n");
+        }
+        sb.append("  then\n")
+                .append("    @act1 retry_count ≔ retry_count + 1\n")
+                .append("  end\n\n");
+    }
+
+    private static void appendFailEvent(StringBuilder sb, SagaSpec s, SagaSpec.StepSpec st, boolean m2, boolean m3) {
+        int j = st.index;
+        int a = s.asyncStepIndex();
+        sb.append("  event ").append(st.failEvent).append('\n');
+        if (j == 1) {
+            sb.append("  refines ").append(m2 ? st.failEvent : "abort_saga").append('\n');
+        } else if (m2) {
+            sb.append("  refines ").append(st.failEvent).append('\n');
+        }
+        sb.append("  where\n")
+                .append("    @grd1 status = PENDING\n")
+                .append("    @grd2 step = ").append(j - 1).append('\n')
+                .append("    @grd3 is_comp = FALSE\n");
+        if (m2) {
+            sb.append("    @grd_lock sem_lock = TRUE\n");
+        }
+        sb.append("  then\n");
+        if (j == 1) {
+            sb.append("    @act_abs1 abs_status ≔ ABORTED\n")
+                    .append("    @act_abs2 abs_balance ≔ ").append(s.primaryResourceConst).append('\n')
+                    .append("    @act_abs3 abs_stock ≔ ").append(s.secondaryResourceConst).append('\n')
+                    .append("    @act1 status ≔ ABORTED\n");
+            if (m2) {
+                sb.append("    @act2 sem_lock ≔ FALSE\n");
+            }
+            if (m3 && a == 1) {
+                sb.append("    @act3 pay_req_in_queue ≔ FALSE\n");
+            }
+        } else {
+            sb.append("    @act1 status ≔ COMPENSATING\n")
+                    .append("    @act2 is_comp ≔ TRUE\n");
+            if (m3 && j == a) {
+                sb.append("    @act3 pay_req_in_queue ≔ FALSE\n");
+            }
+            if (m3 && j == a + 1) {
+                sb.append("    @act3 comp_req_in_queue ≔ TRUE\n");
+            }
+        }
+        sb.append("  end\n\n");
+    }
+
+    private static void appendCompEvent(StringBuilder sb, SagaSpec s, SagaSpec.StepSpec st, boolean m2, boolean m3) {
+        int j = st.index;
+        int a = s.asyncStepIndex();
+        sb.append("  event ").append(st.compEvent).append('\n');
+        if (j == 1) {
+            sb.append("  refines ").append(m2 ? st.compEvent : "abort_saga").append('\n');
+        } else if (m2) {
+            sb.append("  refines ").append(st.compEvent).append('\n');
+        }
+        sb.append("  where\n")
+                .append("    @grd1 status = COMPENSATING\n")
+                .append("    @grd2 step = ").append(j).append('\n')
+                .append("    @grd3 is_comp = TRUE\n");
+        if (m2) {
+            sb.append("    @grd_lock sem_lock = TRUE\n");
+        }
+        if (m3 && j == a) {
+            sb.append("    @grd_msg comp_req_in_queue = TRUE\n")
+                    .append("    @grd_idem comp_processed = FALSE\n");
+        }
+        sb.append("  then\n");
+        if (j == 1) {
+            sb.append("    @act_abs1 abs_status ≔ ABORTED\n")
+                    .append("    @act_abs2 abs_balance ≔ ").append(s.primaryResourceConst).append('\n')
+                    .append("    @act_abs3 abs_stock ≔ ").append(s.secondaryResourceConst).append('\n')
+                    .append("    @act1 status ≔ ABORTED\n")
+                    .append("    @act2 step ≔ 0\n")
+                    .append("    @act3 is_comp ≔ FALSE\n");
+            if (j == a) {
+                sb.append("    @act_bal user_balance ≔ user_balance + held_funds\n")
+                        .append("    @act_held held_funds ≔ 0\n");
+            }
+            if (m2) {
+                sb.append("    @act4 sem_lock ≔ FALSE\n");
+            }
+            if (m3 && j == a) {
+                sb.append("    @act5 comp_req_in_queue ≔ FALSE\n")
+                        .append("    @act6 comp_processed ≔ TRUE\n");
+            }
+        } else if (j == a) {
+            sb.append("    @act1 user_balance ≔ user_balance + held_funds\n")
+                    .append("    @act2 held_funds ≔ 0\n")
+                    .append("    @act3 step ≔ ").append(j - 1).append('\n');
+            if (m3) {
+                sb.append("    @act4 comp_req_in_queue ≔ FALSE\n")
+                        .append("    @act5 comp_processed ≔ TRUE\n");
+            }
+        } else {
+            sb.append("    @act1 step ≔ ").append(j - 1).append('\n');
+            if (m3 && j == a + 1) {
+                sb.append("    @act2 comp_req_in_queue ≔ TRUE\n");
+            }
+        }
+        sb.append("  end\n\n");
+    }
+
+    private static void appendTimeoutEvents(StringBuilder sb, SagaSpec s, boolean m2, boolean m3) {
+        int k = s.compensatableCount();
+        int a = s.asyncStepIndex();
+
+        // 1. tick_clock
+        sb.append("  event tick_clock\n");
+        if (m2) sb.append("  refines tick_clock\n");
+        sb.append("  where\n")
+                .append("    @grd1 status = PENDING\n")
+                .append("    @grd2 is_comp = FALSE\n")
+                .append("    @grd3 elapsed_time < MAX_TIMEOUT\n");
+        if (m2) sb.append("    @grd_lock sem_lock = TRUE\n");
+        sb.append("  then\n")
+                .append("    @act1 elapsed_time ≔ elapsed_time + 1\n")
+                .append("  end\n\n");
+
+        // 2. timeout_abort_at_start (step = 0)
+        sb.append("  event timeout_abort_at_start\n")
+                .append("  refines ").append(m2 ? "timeout_abort_at_start" : "abort_saga").append('\n')
+                .append("  where\n")
+                .append("    @grd1 status = PENDING\n")
+                .append("    @grd2 step = 0\n")
+                .append("    @grd3 is_comp = FALSE\n")
+                .append("    @grd4 elapsed_time = MAX_TIMEOUT\n");
+        if (m2) sb.append("    @grd_lock sem_lock = TRUE\n");
+        sb.append("  then\n")
+                .append("    @act_abs1 abs_status ≔ ABORTED\n")
+                .append("    @act_abs2 abs_balance ≔ ").append(s.primaryResourceConst).append('\n')
+                .append("    @act_abs3 abs_stock ≔ ").append(s.secondaryResourceConst).append('\n')
+                .append("    @act1 status ≔ ABORTED\n");
+        if (m2) sb.append("    @act2 sem_lock ≔ FALSE\n");
+        if (m3) sb.append("    @act3 pay_req_in_queue ≔ FALSE\n");
+        sb.append("  end\n\n");
+
+        // 3. timeout_trigger_comp_at_async (step = a)
+        sb.append("  event timeout_trigger_comp_at_async\n");
+        if (m2) sb.append("  refines timeout_trigger_comp_at_async\n");
+        sb.append("  where\n")
+                .append("    @grd1 status = PENDING\n")
+                .append("    @grd2 step = ").append(a).append('\n')
+                .append("    @grd3 is_comp = FALSE\n")
+                .append("    @grd4 elapsed_time = MAX_TIMEOUT\n");
+        if (m2) sb.append("    @grd_lock sem_lock = TRUE\n");
+        sb.append("  then\n")
+                .append("    @act1 status ≔ COMPENSATING\n")
+                .append("    @act2 is_comp ≔ TRUE\n");
+        if (m3) sb.append("    @act3 comp_req_in_queue ≔ TRUE\n");
+        sb.append("  end\n\n");
+
+        // 4. timeout_trigger_comp_other (step in (1..k) \ {a})
+        if (k > 1) {
+            sb.append("  event timeout_trigger_comp_other\n");
+            if (m2) sb.append("  refines timeout_trigger_comp_other\n");
+            sb.append("  where\n")
+                    .append("    @grd1 status = PENDING\n")
+                    .append("    @grd2 step ∈ (1‥").append(k).append(") ∖ {").append(a).append("}\n")
+                    .append("    @grd3 is_comp = FALSE\n")
+                    .append("    @grd4 elapsed_time = MAX_TIMEOUT\n");
+            if (m2) sb.append("    @grd_lock sem_lock = TRUE\n");
+            sb.append("  then\n")
+                    .append("    @act1 status ≔ COMPENSATING\n")
+                    .append("    @act2 is_comp ≔ TRUE\n");
+            if (m3) sb.append("    @act3 pay_req_in_queue ≔ FALSE\n");
+            sb.append("  end\n\n");
+        }
+    }
+
+    private static void appendBackgroundLockEvents(StringBuilder sb, boolean refines) {
+        sb.append("  event bg_saga_acquire_lock\n");
+        if (refines) sb.append("  refines bg_saga_acquire_lock\n");
+        sb.append("  where\n")
+                .append("    @grd1 sem_lock = FALSE\n")
+                .append("    @grd2 bg_lock = FALSE\n")
+                .append("    @grd_bound concurrent_tx_count < MAX_BG_TX\n")
+                .append("  then\n")
+                .append("    @act1 bg_lock ≔ TRUE\n")
+                .append("    @act2 concurrent_tx_count ≔ concurrent_tx_count + 1\n")
+                .append("  end\n\n")
+                .append("  event bg_saga_release_lock\n");
+        if (refines) sb.append("  refines bg_saga_release_lock\n");
+        sb.append("  where\n")
+                .append("    @grd1 bg_lock = TRUE\n")
+                .append("  then\n")
+                .append("    @act1 bg_lock ≔ FALSE\n")
+                .append("  end\n");
+    }
+
+    public static String generateConformanceOracleCatalog(SagaSpec s) {
+        int n = s.steps.size();
+        int k = s.compensatableCount();
+        int piv = s.pivotIndex();
+        int a = s.asyncStepIndex();
+
+        StringBuilder md = new StringBuilder();
+        md.append("# Model-Derived Conformance Test Oracles — ").append(s.sagaTitle).append("\n\n");
+        md.append("- **Prefix:** `").append(s.prefix).append("`\n");
+        md.append("- **Topology:** ").append(n).append(" steps (").append(k).append(" Compensatable → 1 Pivot @ Step ")
+                .append(piv).append(" → ").append(s.retriableCount()).append(" Retriable)\n");
+        md.append("- **Async Idempotent Step:** Step ").append(a).append(" (`").append(s.steps.get(a - 1).txEvent).append("`)\n");
+        md.append("- **Discrete Timeout:** ").append(s.hasTimeout() ? "Enabled (`MAX_TIMEOUT = " + s.maxTimeout + "`)" : "Disabled").append("\n\n");
+
+        md.append("## 1. Global Safety Oracles (From M0–M3 Invariants)\n\n");
+        md.append("| Oracle ID | Event-B Invariant | Runtime Check |\n");
+        md.append("|---|---|---|\n");
+        md.append("| `O_FIN` | `inv_m1_8` | `user_balance + held_funds + paid_funds == ").append(s.initialPrimary).append("` |\n");
+        md.append("| `O_INV` | `inv_m1_9` | `stock_available + stock_reserved + stock_sold == ").append(s.initialSecondary).append("` |\n");
+        md.append("| `O_COMP` | `inv_m1_14` | `is_comp == true ==> 1 <= step <= ").append(k).append("` |\n");
+        md.append("| `O_LOCK` | `inv_m2_5` | `!(sem_lock && bg_lock)` (Mutual Exclusion / ACD Isolation) |\n");
+        md.append("| `O_IDEM` | `inv_m3_6..9` | Duplicate delivery at Step ").append(a).append(" must not double-charge or double-refund |\n");
+        if (s.hasTimeout()) {
+            md.append("| `O_TIME` | `inv_m1_timeout` | `0 <= elapsed_time <= ").append(s.maxTimeout)
+                    .append("` and timeout before Pivot triggers safe abort/compensation |\n");
+        }
+
+        md.append("\n## 2. Step-by-Step Transition Catalog\n\n");
+        md.append("| Step | Service | Kind | Forward Event | Compensation | Fail / Retry |\n");
+        md.append("|---|---|---|---|---|---|\n");
+        for (SagaSpec.StepSpec st : s.steps) {
+            md.append("| ").append(st.index)
+                    .append(" | `").append(st.serviceName)
+                    .append("` | `").append(st.kind)
+                    .append("` | `").append(st.txEvent)
+                    .append("` | `").append(st.compEvent == null ? "-" : st.compEvent)
+                    .append("` | `").append(st.kind == SagaSpec.StepKind.RETRIABLE ? st.retryEvent : st.failEvent)
+                    .append("` |\n");
+        }
+        return md.toString();
     }
 }

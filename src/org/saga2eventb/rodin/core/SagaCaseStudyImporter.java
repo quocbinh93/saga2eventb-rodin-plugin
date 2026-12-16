@@ -13,19 +13,21 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Multi-format Saga Case Study Importer & Normalizer.
+ * General Multi-Format Saga Case Study Importer & Normalizer (v1.1 — N-step + Timeout).
  *
  * Automatically detects and parses crawled real-world Saga definitions from:
  *  - Native Saga2Event-B (.saga)
- *  - Apache Seata Saga State Language (.json with ServiceTask / CompensateState)
- *  - Netflix / Orkes Conductor Workflow (.json with tasks / taskReferenceName)
- *  - AWS Step Functions ASL (.asl.yaml / .yaml / .yml / .json with StartAt / States)
- *  - Camunda BPMN 2.0 XML (.bpmn / .xml with serviceTask / compensateEventDefinition)
- *  - Eventuate Tram / Temporal / Camunda Java Saga DSL (.java)
+ *  - Apache Seata Saga State Language (.json)
+ *  - Netflix / Orkes Conductor Workflow (.json)
+ *  - AWS Step Functions ASL (.asl.yaml / .yaml / .json)
+ *  - CNCF Serverless Workflow / SonataFlow (.sw.json / .sw.yaml with compensatedBy)
+ *  - Camunda BPMN 2.0 XML (.bpmn / .xml)
+ *  - DTM Distributed Transaction Manager (.go / .java / .py / .json with AddBranch / saga.Add)
+ *  - Eclipse MicroProfile LRA (@LRA / @Compensate Java services)
+ *  - Java Saga DSL (Eventuate Tram FTGO, Temporal, Camunda Fluent API)
  *
- * Normalizes extracted activities and compensations into a valid 4-step
- * Compensatable-Compensatable-Pivot-Retriable {@link SagaSpec} ready for Event-B
- * refinement generation and Rodin verification.
+ * Preserves all extracted workflow activities (N = 3..12 steps) without lossy compression
+ * and automatically enables discrete timeout (MAX_TIMEOUT) when timeout directives are detected.
  */
 public final class SagaCaseStudyImporter {
 
@@ -34,7 +36,10 @@ public final class SagaCaseStudyImporter {
         APACHE_SEATA_JSON("Apache Seata Saga JSON"),
         ORKES_CONDUCTOR_JSON("Netflix / Orkes Conductor JSON"),
         AWS_STEP_FUNCTIONS_ASL("AWS Step Functions ASL (YAML/JSON)"),
+        CNCF_SERVERLESS_WORKFLOW("CNCF Serverless Workflow (JSON/YAML)"),
         CAMUNDA_BPMN_XML("Camunda BPMN 2.0 XML"),
+        DTM_SAGA("DTM Distributed Transaction Saga"),
+        MICROPROFILE_LRA("Eclipse MicroProfile LRA (@LRA)"),
         JAVA_SAGA_DSL("Java Saga DSL (Eventuate / Temporal / Camunda)"),
         GENERIC_WORKFLOW("Generic Workflow (Heuristic)");
 
@@ -87,31 +92,43 @@ public final class SagaCaseStudyImporter {
             for (SagaSpec.StepSpec s : spec.steps) {
                 steps.add(s.serviceName + ":" + s.txEvent + " (" + s.kind + ")");
             }
-            return new ImportResult(fmt, spec, steps, "Loaded native .saga specification directly.");
+            return new ImportResult(fmt, spec, steps, "Loaded native .saga specification (" + spec.steps.size() + " steps).");
         }
 
         List<RawActivity> rawActivities = switch (fmt) {
             case APACHE_SEATA_JSON -> extractSeataActivities(content);
             case ORKES_CONDUCTOR_JSON -> extractConductorActivities(content);
             case AWS_STEP_FUNCTIONS_ASL -> extractAwsAslActivities(content);
+            case CNCF_SERVERLESS_WORKFLOW -> extractServerlessWorkflowActivities(content);
             case CAMUNDA_BPMN_XML -> extractBpmnActivities(content);
+            case DTM_SAGA -> extractDtmActivities(content);
+            case MICROPROFILE_LRA -> extractMicroProfileLraActivities(content);
             case JAVA_SAGA_DSL -> extractJavaDslActivities(content);
             default -> extractGenericActivities(content);
         };
 
+        boolean hasTimeoutHint = detectTimeoutHint(content);
         String baseName = deriveBaseName(fileName, content, fmt);
         String prefix = toValidIdentifier(baseName, "ImportedSaga");
         if (!prefix.endsWith("Saga")) {
             prefix = prefix + "Saga";
         }
 
-        SagaSpec spec = normalizeToFourStepSpec(prefix, baseName + " (" + fmt.displayName + ")", rawActivities);
+        SagaSpec spec = normalizeToGeneralNStepSpec(
+                prefix,
+                baseName + " (" + fmt.displayName + ")",
+                rawActivities,
+                hasTimeoutHint);
+
         List<String> summary = new ArrayList<>();
         for (RawActivity a : rawActivities) {
             summary.add(a.service + " :: " + a.name + (a.compensation != null ? " [comp: " + a.compensation + "]" : ""));
         }
         String notes = "Auto-detected " + fmt.displayName + ". Extracted " + rawActivities.size()
-                + " raw workflow activities and normalized to 4-step Compensatable-Pivot-Retriable template.";
+                + " raw activities -> generated " + spec.steps.size() + "-step Saga ("
+                + spec.compensatableCount() + " Compensatable, 1 Pivot @ Step " + spec.pivotIndex()
+                + ", " + spec.retriableCount() + " Retriable"
+                + (spec.hasTimeout() ? ", MAX_TIMEOUT=" + spec.maxTimeout : "") + ").";
         return new ImportResult(fmt, spec, summary, notes);
     }
 
@@ -128,15 +145,22 @@ public final class SagaCaseStudyImporter {
         if (trimmed.contains("\"taskReferenceName\"") && trimmed.contains("\"tasks\"")) {
             return SourceFormat.ORKES_CONDUCTOR_JSON;
         }
+        if (trimmed.contains("compensatedBy") && (trimmed.contains("states") || trimmed.contains("specVersion"))) {
+            return SourceFormat.CNCF_SERVERLESS_WORKFLOW;
+        }
         if (lowerName.endsWith(".asl.yaml") || lowerName.endsWith(".asl.yml")
                 || (trimmed.contains("StartAt:") && trimmed.contains("States:"))
                 || (trimmed.contains("\"StartAt\"") && trimmed.contains("\"States\""))) {
             return SourceFormat.AWS_STEP_FUNCTIONS_ASL;
         }
-        if (lowerName.endsWith(".bpmn") || trimmed.contains("bpmn:serviceTask") || trimmed.contains("serviceTask")) {
-            if (trimmed.startsWith("<")) {
-                return SourceFormat.CAMUNDA_BPMN_XML;
-            }
+        if (lowerName.endsWith(".bpmn") || (trimmed.startsWith("<") && trimmed.contains("serviceTask"))) {
+            return SourceFormat.CAMUNDA_BPMN_XML;
+        }
+        if (trimmed.contains("dtmcli.NewSaga") || trimmed.contains("NewSaga(") || trimmed.contains(".Add(") && trimmed.contains("Compensate")) {
+            return SourceFormat.DTM_SAGA;
+        }
+        if (trimmed.contains("@LRA") || trimmed.contains("@Compensate")) {
+            return SourceFormat.MICROPROFILE_LRA;
         }
         if (lowerName.endsWith(".java") || trimmed.contains("class ") && (trimmed.contains("invokeParticipant")
                 || trimmed.contains("withCompensation") || trimmed.contains("serviceTask(")
@@ -144,6 +168,16 @@ public final class SagaCaseStudyImporter {
             return SourceFormat.JAVA_SAGA_DSL;
         }
         return SourceFormat.GENERIC_WORKFLOW;
+    }
+
+    private static boolean detectTimeoutHint(String content) {
+        if (content == null) return false;
+        return content.contains("StartToCloseTimeout")
+                || content.contains("IntervalSeconds")
+                || content.contains("timeoutSeconds")
+                || content.contains("timeout:")
+                || content.contains("\"timeout\"")
+                || content.contains("timeLimit");
     }
 
     private static List<RawActivity> extractSeataActivities(String content) {
@@ -211,7 +245,6 @@ public final class SagaCaseStudyImporter {
                 list.add(new RawActivity(norm, svc, "cancel_" + norm.replaceFirst("^(book|reserve|create)_", "")));
             }
         }
-        // Also support JSON ASL Task states
         if (list.isEmpty()) {
             Pattern jsonTask = Pattern.compile("\"([A-Za-z0-9_]+)\"\\s*:\\s*\\{[^{}]*?\"Type\"\\s*:\\s*\"Task\"", Pattern.DOTALL);
             Matcher jm = jsonTask.matcher(content);
@@ -224,10 +257,56 @@ public final class SagaCaseStudyImporter {
                 }
             }
         }
-        // Match explicit cancel names if found
         for (int i = 0; i < list.size() && i < cancels.size(); i++) {
             RawActivity a = list.get(i);
             list.set(i, new RawActivity(a.name, a.service, cancels.get(i)));
+        }
+        return list;
+    }
+
+    private static List<RawActivity> extractServerlessWorkflowActivities(String content) {
+        List<RawActivity> list = new ArrayList<>();
+        Pattern p = Pattern.compile("\"?name\"?\\s*:\\s*\"?([A-Za-z0-9_ -]+)\"?[^{}]*?\"?compensatedBy\"?\\s*:\\s*\"?([A-Za-z0-9_ -]+)\"?", Pattern.DOTALL);
+        Matcher m = p.matcher(content);
+        Set<String> seen = new LinkedHashSet<>();
+        while (m.find()) {
+            String name = toSnakeCase(m.group(1).trim());
+            String comp = toSnakeCase(m.group(2).trim());
+            if (!name.isEmpty() && seen.add(name)) {
+                list.add(new RawActivity(name, toPascalCase(name) + "Service", comp));
+            }
+        }
+        return list;
+    }
+
+    private static List<RawActivity> extractDtmActivities(String content) {
+        List<RawActivity> list = new ArrayList<>();
+        Pattern p = Pattern.compile("\\.Add\\s*\\(\\s*[^,\"]*\"([^\"]+)\"\\s*,\\s*[^,\"]*\"([^\"]+)\"");
+        Matcher m = p.matcher(content);
+        int idx = 1;
+        while (m.find()) {
+            String actionPath = m.group(1);
+            String compPath = m.group(2);
+            String act = toSnakeCase(actionPath.substring(actionPath.lastIndexOf('/') + 1));
+            String comp = toSnakeCase(compPath.substring(compPath.lastIndexOf('/') + 1));
+            if (act.isEmpty()) act = "branch_" + idx;
+            if (comp.isEmpty()) comp = "comp_" + act;
+            list.add(new RawActivity(act, toPascalCase(act) + "Service", comp));
+            idx++;
+        }
+        return list;
+    }
+
+    private static List<RawActivity> extractMicroProfileLraActivities(String content) {
+        List<RawActivity> list = new ArrayList<>();
+        Pattern p = Pattern.compile("@LRA[\\s\\S]{0,160}?(?:public|private|protected)\\s+[A-Za-z0-9_<>]+\\s+([a-zA-Z0-9_]+)\\s*\\(");
+        Matcher m = p.matcher(content);
+        Set<String> seen = new LinkedHashSet<>();
+        while (m.find()) {
+            String method = toSnakeCase(m.group(1));
+            if (seen.add(method)) {
+                list.add(new RawActivity(method, toPascalCase(method) + "LraService", "compensate_" + method));
+            }
         }
         return list;
     }
@@ -255,21 +334,17 @@ public final class SagaCaseStudyImporter {
         List<RawActivity> list = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
 
-        // 1) Eventuate Tram: invokeParticipant(service.method, ...)
         Pattern eventuate = Pattern.compile("invokeParticipant\\s*\\(\\s*([A-Za-z0-9_]+)\\.([A-Za-z0-9_]+)");
         Matcher em = eventuate.matcher(content);
         while (em.find()) {
             String svc = toPascalCase(em.group(1));
-            if (!svc.endsWith("Service")) {
-                svc += "Service";
-            }
+            if (!svc.endsWith("Service")) svc += "Service";
             String method = toSnakeCase(em.group(2));
             if (seen.add(svc + ":" + method)) {
                 list.add(new RawActivity(method, svc, "compensate_" + method));
             }
         }
 
-        // 2) Camunda fluent API: .serviceTask("id").name("Reserve car")
         if (list.isEmpty()) {
             Pattern camunda = Pattern.compile("\\.serviceTask\\(\"([^\"]+)\"\\)\\.name\\(\"([^\"]+)\"\\)");
             Matcher cm = camunda.matcher(content);
@@ -282,7 +357,6 @@ public final class SagaCaseStudyImporter {
             }
         }
 
-        // 3) Temporal / generic Java method calls on activity stubs (e.g., account.withdraw(...); account.deposit(...);)
         if (list.isEmpty()) {
             Pattern calls = Pattern.compile("\\b([a-z][A-Za-z0-9_]*)\\.([a-z][A-Za-z0-9_]*)\\s*\\(");
             Matcher jm = calls.matcher(content);
@@ -316,34 +390,60 @@ public final class SagaCaseStudyImporter {
         return list;
     }
 
-    private static SagaSpec normalizeToFourStepSpec(String prefix, String title, List<RawActivity> raw) {
-        List<RawActivity> padded = new ArrayList<>();
-        if (raw.size() >= 4) {
-            // Take first 2 as compensatable, 3rd as pivot, last as retriable commit
-            padded.add(raw.get(0));
-            padded.add(raw.get(1));
-            padded.add(raw.get(2));
-            padded.add(raw.get(raw.size() - 1));
-        } else if (raw.size() == 3) {
-            padded.add(raw.get(0));
-            padded.add(raw.get(1));
-            padded.add(raw.get(2));
-            padded.add(new RawActivity("confirm_saga", "ConfirmationService", null));
-        } else if (raw.size() == 2) {
-            padded.add(new RawActivity("init_request", "CoordinatorService", "cancel_request"));
-            padded.add(raw.get(0));
-            padded.add(raw.get(1));
-            padded.add(new RawActivity("finalize_commit", "SettlementService", null));
+    /**
+     * Preserves all extracted steps (up to 12) into a valid general N-step SagaSpec:
+     *  - k >= 1 COMPENSATABLE steps
+     *  - 1 PIVOT step
+     *  - m >= 1 RETRIABLE steps
+     */
+    private static SagaSpec normalizeToGeneralNStepSpec(
+            String prefix,
+            String title,
+            List<RawActivity> raw,
+            boolean hasTimeoutHint) {
+
+        List<RawActivity> activities = new ArrayList<>();
+        if (raw.isEmpty()) {
+            activities.add(new RawActivity("create_request", "RequestService", "cancel_request"));
+            activities.add(new RawActivity("process_payment", "PaymentService", "refund_payment"));
+            activities.add(new RawActivity("reserve_resource", "ResourceService", null));
+            activities.add(new RawActivity("finalize_commit", "FulfillmentService", null));
         } else if (raw.size() == 1) {
-            padded.add(new RawActivity("init_request", "CoordinatorService", "cancel_request"));
-            padded.add(raw.get(0));
-            padded.add(new RawActivity("commit_resource", "ResourceService", null));
-            padded.add(new RawActivity("finalize_commit", "SettlementService", null));
+            activities.add(raw.get(0));
+            activities.add(new RawActivity("commit_resource", "ResourceService", null));
+            activities.add(new RawActivity("finalize_commit", "SettlementService", null));
+        } else if (raw.size() == 2) {
+            activities.add(raw.get(0));
+            activities.add(raw.get(1));
+            activities.add(new RawActivity("finalize_commit", "SettlementService", null));
         } else {
-            padded.add(new RawActivity("create_request", "RequestService", "cancel_request"));
-            padded.add(new RawActivity("process_payment", "PaymentService", "refund_payment"));
-            padded.add(new RawActivity("reserve_resource", "ResourceService", null));
-            padded.add(new RawActivity("finalize_commit", "FulfillmentService", null));
+            int limit = Math.min(raw.size(), 12);
+            for (int i = 0; i < limit; i++) {
+                activities.add(raw.get(i));
+            }
+        }
+
+        int n = activities.size();
+        // Place pivot at step N-1 if N <= 4, or at step N-2 for 5+ step workflows (e.g. FTGO/Orkes)
+        int pivotPos = (n >= 5) ? (n - 1) : (n - 1);
+        // Heuristic: if an activity in [2..N-1] looks like authorize/deposit/assign/confirm_pivot, use it
+        for (int i = 1; i < n - 1; i++) {
+            String nm = activities.get(i).name.toLowerCase(Locale.ROOT);
+            if (nm.contains("authorize") || nm.contains("deposit") || nm.contains("reserve") || nm.contains("assign")) {
+                pivotPos = i + 1; // 1-based
+                break;
+            }
+        }
+        int k = pivotPos - 1; // number of compensatable steps (>= 1)
+
+        // Pick which compensatable step is the ASYNC payment-like step
+        int asyncPos = k;
+        for (int i = 0; i < k; i++) {
+            String nm = activities.get(i).name.toLowerCase(Locale.ROOT);
+            if (nm.contains("pay") || nm.contains("balance") || nm.contains("withdraw") || nm.contains("flight") || nm.contains("hotel")) {
+                asyncPos = i + 1;
+                break;
+            }
         }
 
         SagaSpec spec = new SagaSpec();
@@ -362,36 +462,49 @@ public final class SagaCaseStudyImporter {
         spec.maxRetries = 2;
         spec.maxBgTx = 2;
         spec.maxDupMsgs = 2;
+        spec.maxTimeout = hasTimeoutHint ? 4 : 0;
 
-        RawActivity a1 = padded.get(0);
-        RawActivity a2 = padded.get(1);
-        RawActivity a3 = padded.get(2);
-        RawActivity a4 = padded.get(3);
+        Set<String> usedEvents = new LinkedHashSet<>();
+        for (int i = 0; i < n; i++) {
+            int stepIdx = i + 1;
+            RawActivity a = activities.get(i);
+            String tok = safeEventToken(a.name, "step" + stepIdx);
 
-        String t1 = "T1_" + safeEventToken(a1.name, "step1");
-        String c1 = "C1_" + safeEventToken(a1.compensation != null ? a1.compensation : "cancel_" + a1.name, "comp1");
-        String f1 = "fail_at_" + safeEventToken(a1.name, "step1");
+            if (stepIdx < pivotPos) {
+                String tx = uniqueEvent("T" + stepIdx + "_" + tok, usedEvents);
+                String compTok = safeEventToken(a.compensation != null ? a.compensation : "cancel_" + tok, "comp" + stepIdx);
+                String comp = uniqueEvent("C" + stepIdx + "_" + compTok, usedEvents);
+                String fail = uniqueEvent("fail_at_" + tok, usedEvents);
+                spec.steps.add(new SagaSpec.StepSpec(
+                        stepIdx, a.service, tx, comp, fail, null,
+                        SagaSpec.StepKind.COMPENSATABLE, stepIdx == asyncPos));
+            } else if (stepIdx == pivotPos) {
+                String tx = uniqueEvent("T" + stepIdx + "_" + tok + "_pivot", usedEvents);
+                String fail = uniqueEvent("fail_at_" + tok, usedEvents);
+                spec.steps.add(new SagaSpec.StepSpec(
+                        stepIdx, a.service, tx, null, fail, null,
+                        SagaSpec.StepKind.PIVOT, false));
+            } else {
+                String suffix = (stepIdx == n) ? "_commit" : "";
+                String tx = uniqueEvent("T" + stepIdx + "_" + tok + suffix, usedEvents);
+                String retry = uniqueEvent("retry_" + tok, usedEvents);
+                spec.steps.add(new SagaSpec.StepSpec(
+                        stepIdx, a.service, tx, null, null, retry,
+                        SagaSpec.StepKind.RETRIABLE, false));
+            }
+        }
 
-        String t2 = "T2_" + safeEventToken(a2.name, "step2");
-        String c2 = "C2_" + safeEventToken(a2.compensation != null ? a2.compensation : "refund_" + a2.name, "comp2");
-        String f2 = "fail_at_" + safeEventToken(a2.name, "step2");
-
-        String t3 = "T3_" + safeEventToken(a3.name, "step3") + "_pivot";
-        String f3 = "fail_at_" + safeEventToken(a3.name, "step3");
-
-        String t4 = "T4_" + safeEventToken(a4.name, "step4") + "_commit";
-        String r4 = "retry_" + safeEventToken(a4.name, "step4");
-
-        // Ensure unique fail event names even if two raw steps share similar names
-        if (f2.equals(f1)) f2 = f2 + "_2";
-        if (f3.equals(f1) || f3.equals(f2)) f3 = f3 + "_3";
-
-        spec.steps.add(new SagaSpec.StepSpec(1, a1.service, t1, c1, f1, null, SagaSpec.StepKind.COMPENSATABLE, false));
-        spec.steps.add(new SagaSpec.StepSpec(2, a2.service, t2, c2, f2, null, SagaSpec.StepKind.COMPENSATABLE, true));
-        spec.steps.add(new SagaSpec.StepSpec(3, a3.service, t3, null, f3, null, SagaSpec.StepKind.PIVOT, false));
-        spec.steps.add(new SagaSpec.StepSpec(4, a4.service, t4, null, null, r4, SagaSpec.StepKind.RETRIABLE, false));
         spec.validate();
         return spec;
+    }
+
+    private static String uniqueEvent(String base, Set<String> used) {
+        String candidate = base;
+        int suffix = 2;
+        while (!used.add(candidate)) {
+            candidate = base + "_" + suffix++;
+        }
+        return candidate;
     }
 
     private static String deriveBaseName(String fileName, String content, SourceFormat fmt) {
@@ -402,7 +515,7 @@ public final class SagaCaseStudyImporter {
             }
         }
         if (fileName != null && !fileName.isBlank()) {
-            String stripped = fileName.replaceAll("\\.(asl\\.yaml|asl\\.yml|saga|json|yaml|yml|bpmn|xml|java)$", "");
+            String stripped = fileName.replaceAll("\\.(asl\\.yaml|asl\\.yml|sw\\.json|sw\\.yaml|saga|json|yaml|yml|bpmn|xml|java|go)$", "");
             return toPascalCase(stripped);
         }
         return "Imported";
@@ -413,7 +526,7 @@ public final class SagaCaseStudyImporter {
         if (s.isEmpty() || !Character.isLetter(s.charAt(0))) {
             return fallback;
         }
-        return s.length() > 28 ? s.substring(0, 28) : s;
+        return s.length() > 26 ? s.substring(0, 26) : s;
     }
 
     private static String toValidIdentifier(String raw, String fallback) {
@@ -421,16 +534,15 @@ public final class SagaCaseStudyImporter {
         if (s.isEmpty() || !Character.isLetter(s.charAt(0))) {
             return fallback;
         }
-        return s.length() > 24 ? s.substring(0, 24) : s;
+        return s.length() > 22 ? s.substring(0, 22) : s;
     }
 
     private static String toSnakeCase(String raw) {
         if (raw == null) return "";
-        String s = raw.replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+        return raw.replaceAll("([a-z0-9])([A-Z])", "$1_$2")
                 .replaceAll("[^A-Za-z0-9]+", "_")
                 .replaceAll("^_+|_+$", "")
                 .toLowerCase(Locale.ROOT);
-        return s;
     }
 
     private static String toPascalCase(String raw) {

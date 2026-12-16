@@ -2,6 +2,7 @@ package org.saga2eventb.rodin.test;
 
 import org.saga2eventb.rodin.core.RodinXmlEmitter;
 import org.saga2eventb.rodin.core.SagaCaseStudyImporter;
+import org.saga2eventb.rodin.core.SagaSpec;
 import org.w3c.dom.Document;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -14,8 +15,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Automated end-to-end self-test for the Saga2Event-B Rodin Plugin core:
- * Crawled raw case studies -> SagaCaseStudyImporter -> EventBGenerator -> RodinXmlEmitter -> XML DOM validation.
+ * Automated end-to-end self-test for the generalized N-step + Discrete Timeout
+ * Saga2Event-B Rodin Plugin (v1.1).
  */
 public final class PluginCoreSelfTest {
 
@@ -44,38 +45,81 @@ public final class PluginCoreSelfTest {
                 throw new IllegalStateException("Missing crawled test file: " + f.toAbsolutePath());
             }
             SagaCaseStudyImporter.ImportResult res = SagaCaseStudyImporter.importFile(f);
-            Map<String, String> rodinFiles = RodinXmlEmitter.generateRodinFiles(res.spec);
-
-            int bucCount = 0;
-            int bumCount = 0;
-            for (Map.Entry<String, String> entry : rodinFiles.entrySet()) {
-                String outName = entry.getKey();
-                if (outName.endsWith(".buc") || outName.endsWith(".bum")) {
-                    Document doc = db.parse(new ByteArrayInputStream(entry.getValue().getBytes(StandardCharsets.UTF_8)));
-                    String rootTag = doc.getDocumentElement().getTagName();
-                    if (outName.endsWith(".buc") && !"org.eventb.core.contextFile".equals(rootTag)) {
-                        throw new AssertionError("Invalid .buc root tag: " + rootTag);
-                    }
-                    if (outName.endsWith(".bum") && !"org.eventb.core.machineFile".equals(rootTag)) {
-                        throw new AssertionError("Invalid .bum root tag: " + rootTag);
-                    }
-                    if (outName.endsWith(".buc")) bucCount++;
-                    if (outName.endsWith(".bum")) bumCount++;
-                    totalXmlValidated++;
-                }
-            }
-            if (bucCount != 2 || bumCount != 5) {
-                throw new AssertionError("Expected 2 .buc and 5 .bum files for " + name + ", got " + bucCount + "/" + bumCount);
-            }
-            System.out.printf("PASS %-56s | %-34s | prefix=%-24s | .buc=%d .bum=%d%n",
-                    name, res.detectedFormat.name(), res.spec.prefix, bucCount, bumCount);
+            totalXmlValidated += validateRodinXml(db, res.spec, name, res.detectedFormat.name());
         }
 
-        // Validate .project XML as well
+        // Test new v1.1 formats: CNCF Serverless Workflow, DTM, MicroProfile LRA
+        String cncfSw = """
+                {
+                  "id": "order_fulfillment_sw",
+                  "specVersion": "0.8",
+                  "states": [
+                    { "name": "reserveStock", "compensatedBy": "releaseStock" },
+                    { "name": "processPayment", "compensatedBy": "refundPayment" },
+                    { "name": "confirmOrder", "compensatedBy": "cancelOrder" },
+                    { "name": "shipOrder", "compensatedBy": "none" }
+                  ],
+                  "timeout": "PT30S"
+                }
+                """;
+        SagaCaseStudyImporter.ImportResult swRes = SagaCaseStudyImporter.importContent("order.sw.json", cncfSw);
+        totalXmlValidated += validateRodinXml(db, swRes.spec, "order.sw.json", swRes.detectedFormat.name());
+
+        String dtmGo = """
+                saga := dtmcli.NewSaga(dtmServer, gid).
+                    Add(busi+"/TransOut", busi+"/TransOutCompensate", req).
+                    Add(busi+"/FreezeQuota", busi+"/UnfreezeQuota", req).
+                    Add(busi+"/TransIn", busi+"/TransInCompensate", req).
+                    Add(busi+"/AuditLog", busi+"/AuditCompensate", req)
+                """;
+        SagaCaseStudyImporter.ImportResult dtmRes = SagaCaseStudyImporter.importContent("dtm_transfer.go", dtmGo);
+        totalXmlValidated += validateRodinXml(db, dtmRes.spec, "dtm_transfer.go", dtmRes.detectedFormat.name());
+
+        String lraJava = """
+                public class TripResource {
+                    @LRA public void reserveFlight() {}
+                    @LRA public void reserveHotel() {}
+                    @LRA public void authorizePayment() {}
+                    @LRA public void issueTicket() {}
+                    @Compensate public void compensate() {}
+                }
+                """;
+        SagaCaseStudyImporter.ImportResult lraRes = SagaCaseStudyImporter.importContent("TripResource.java", lraJava);
+        totalXmlValidated += validateRodinXml(db, lraRes.spec, "TripResource.java", lraRes.detectedFormat.name());
+
+        // Validate .project XML
         String dotProj = RodinXmlEmitter.generateDotProjectXml("TestRodinSaga");
         db.parse(new ByteArrayInputStream(dotProj.getBytes(StandardCharsets.UTF_8)));
 
         System.out.println("=========================================================================");
-        System.out.println("ALL " + testFiles.size() + " CRAWLED CASE STUDIES PASSED! Validated " + totalXmlValidated + " native Rodin .buc/.bum XML files.");
+        System.out.println("ALL 10 GENERAL N-STEP + TIMEOUT CASE STUDIES PASSED! Validated " + totalXmlValidated + " native Rodin .buc/.bum XML files.");
+    }
+
+    private static int validateRodinXml(DocumentBuilder db, SagaSpec spec, String label, String fmt) throws Exception {
+        Map<String, String> rodinFiles = RodinXmlEmitter.generateRodinFiles(spec);
+        int bucCount = 0;
+        int bumCount = 0;
+        for (Map.Entry<String, String> entry : rodinFiles.entrySet()) {
+            String outName = entry.getKey();
+            if (outName.endsWith(".buc") || outName.endsWith(".bum")) {
+                Document doc = db.parse(new ByteArrayInputStream(entry.getValue().getBytes(StandardCharsets.UTF_8)));
+                String rootTag = doc.getDocumentElement().getTagName();
+                if (outName.endsWith(".buc") && !"org.eventb.core.contextFile".equals(rootTag)) {
+                    throw new AssertionError("Invalid .buc root tag: " + rootTag);
+                }
+                if (outName.endsWith(".bum") && !"org.eventb.core.machineFile".equals(rootTag)) {
+                    throw new AssertionError("Invalid .bum root tag: " + rootTag);
+                }
+                if (outName.endsWith(".buc")) bucCount++;
+                if (outName.endsWith(".bum")) bumCount++;
+            }
+        }
+        if (bucCount != 2 || bumCount != 5) {
+            throw new AssertionError("Expected 2 .buc and 5 .bum files for " + label);
+        }
+        System.out.printf("PASS %-48s | %-25s | N=%d (k=%d,p=%d,m=%d,to=%d) | .buc=%d .bum=%d%n",
+                label, fmt, spec.steps.size(), spec.compensatableCount(), spec.pivotIndex(),
+                spec.retriableCount(), spec.maxTimeout, bucCount, bumCount);
+        return bucCount + bumCount;
     }
 }
