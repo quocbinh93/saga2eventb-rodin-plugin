@@ -70,6 +70,12 @@ if (-not $SkipInstall) {
     Get-ChildItem $dropinsDir -Filter "org.saga2eventb.rodin_*.jar" | Remove-Item -Force
     $destJar = Join-Path $dropinsDir $jarName
     Copy-Item $jarPath $destJar -Force
-    Write-Host "=== 5. Installed into Rodin dropins: $destJar ==="
+    $bInfo = Join-Path $RodinHome "configuration\org.eclipse.equinox.simpleconfigurator\bundles.info"
+    if (Test-Path $bInfo) {
+        $bLines = Get-Content $bInfo -Encoding UTF8 | Where-Object { $_ -notmatch "^org\.saga2eventb\.rodin," }
+        $bLines += "org.saga2eventb.rodin,1.2.0,dropins/$jarName,4,false"
+        [System.IO.File]::WriteAllLines($bInfo, $bLines, [System.Text.UTF8Encoding]::new($false))
+    }
+    Write-Host "=== 5. Installed into Rodin dropins & registered in bundles.info: $destJar ==="
     Write-Host "Launch Rodin once with: $RodinHome\rodin.exe -clean"
 }

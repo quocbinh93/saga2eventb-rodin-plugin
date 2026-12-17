@@ -40,6 +40,7 @@ public final class SagaCaseStudyImporter {
         CAMUNDA_BPMN_XML("Camunda BPMN 2.0 XML"),
         DTM_SAGA("DTM Distributed Transaction Saga"),
         MICROPROFILE_LRA("Eclipse MicroProfile LRA (@LRA)"),
+        TEMPORAL_SDK("Temporal Durable Workflow (Go / TypeScript / Java)"),
         JAVA_SAGA_DSL("Java Saga DSL (Eventuate / Temporal / Camunda)"),
         GENERIC_WORKFLOW("Generic Workflow (Heuristic)");
 
@@ -103,6 +104,7 @@ public final class SagaCaseStudyImporter {
             case CAMUNDA_BPMN_XML -> extractBpmnActivities(content);
             case DTM_SAGA -> extractDtmActivities(content);
             case MICROPROFILE_LRA -> extractMicroProfileLraActivities(content);
+            case TEMPORAL_SDK -> extractTemporalSdkActivities(content);
             case JAVA_SAGA_DSL -> extractJavaDslActivities(content);
             default -> extractGenericActivities(content);
         };
@@ -160,8 +162,13 @@ public final class SagaCaseStudyImporter {
         if (lowerName.endsWith(".bpmn") || (trimmed.startsWith("<") && trimmed.contains("serviceTask"))) {
             return SourceFormat.CAMUNDA_BPMN_XML;
         }
-        if (trimmed.contains("dtmcli.NewSaga") || trimmed.contains("NewSaga(") || trimmed.contains(".Add(") && trimmed.contains("Compensate")) {
+        if (trimmed.contains("dtmcli.NewSaga") || trimmed.contains("dtmgrpc.NewSagaGrpc")
+                || trimmed.contains("NewSaga(") || trimmed.contains("NewSagaGrpc(")) {
             return SourceFormat.DTM_SAGA;
+        }
+        if (trimmed.contains("go.temporal.io/sdk/workflow") || trimmed.contains("@temporalio/workflow")
+                || trimmed.contains("workflow.ExecuteActivity") || trimmed.contains("proxyActivities")) {
+            return SourceFormat.TEMPORAL_SDK;
         }
         if (trimmed.contains("@LRA") || trimmed.contains("@Compensate")) {
             return SourceFormat.MICROPROFILE_LRA;
@@ -177,6 +184,7 @@ public final class SagaCaseStudyImporter {
     private static boolean detectTimeoutHint(String content) {
         if (content == null) return false;
         return content.contains("StartToCloseTimeout")
+                || content.contains("startToCloseTimeout")
                 || content.contains("IntervalSeconds")
                 || content.contains("timeoutSeconds")
                 || content.contains("timeout:")
@@ -278,14 +286,32 @@ public final class SagaCaseStudyImporter {
 
     private static List<RawActivity> extractServerlessWorkflowActivities(String content) {
         List<RawActivity> list = new ArrayList<>();
-        Pattern p = Pattern.compile("\"?name\"?\\s*:\\s*\"?([A-Za-z0-9_ -]+)\"?[^{}]*?\"?compensatedBy\"?\\s*:\\s*\"?([A-Za-z0-9_ -]+)\"?", Pattern.DOTALL);
-        Matcher m = p.matcher(content);
         Set<String> seen = new LinkedHashSet<>();
-        while (m.find()) {
-            String name = toSnakeCase(m.group(1).trim());
-            String comp = toSnakeCase(m.group(2).trim());
-            if (!name.isEmpty() && seen.add(name)) {
-                list.add(new RawActivity(name, toPascalCase(name) + "Service", comp));
+        // 1) Match SonataFlow/Kogito service operations: "operation": "service:...StockService::reserveStock"
+        Pattern opPat = Pattern.compile("\"operation\"\\s*:\\s*\"service:[^\"]*\\.([A-Za-z0-9_]+)::([A-Za-z0-9_]+)\"");
+        Matcher om = opPat.matcher(content);
+        while (om.find()) {
+            String svc = om.group(1);
+            String op = om.group(2);
+            String lower = op.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("cancel") || lower.startsWith("fail") || lower.startsWith("compensate")) {
+                continue;
+            }
+            String norm = toSnakeCase(op);
+            if (seen.add(norm)) {
+                list.add(new RawActivity(norm, svc, "cancel_" + norm));
+            }
+        }
+        // 2) Fallback: states with compensatedBy across nested blocks
+        if (list.isEmpty()) {
+            Pattern p = Pattern.compile("\"?name\"?\\s*:\\s*\"?([A-Za-z0-9_ -]+)\"?[\\s\\S]{0,600}?\"?compensatedBy\"?\\s*:\\s*\"?([A-Za-z0-9_ -]+)\"?");
+            Matcher m = p.matcher(content);
+            while (m.find()) {
+                String name = toSnakeCase(m.group(1).trim());
+                String comp = toSnakeCase(m.group(2).trim());
+                if (!name.isEmpty() && seen.add(name)) {
+                    list.add(new RawActivity(name, toPascalCase(name) + "Service", comp));
+                }
             }
         }
         return list;
@@ -293,7 +319,8 @@ public final class SagaCaseStudyImporter {
 
     private static List<RawActivity> extractDtmActivities(String content) {
         List<RawActivity> list = new ArrayList<>();
-        Pattern p = Pattern.compile("\\.Add\\s*\\(\\s*[^,\"]*\"([^\"]+)\"\\s*,\\s*[^,\"]*\"([^\"]+)\"");
+        Set<String> seen = new LinkedHashSet<>();
+        Pattern p = Pattern.compile("\\.\\s*Add\\s*\\(\\s*[^,\"]*\"([^\"]+)\"\\s*,\\s*[^,\"]*\"([^\"]+)\"");
         Matcher m = p.matcher(content);
         int idx = 1;
         while (m.find()) {
@@ -303,8 +330,48 @@ public final class SagaCaseStudyImporter {
             String comp = toSnakeCase(compPath.substring(compPath.lastIndexOf('/') + 1));
             if (act.isEmpty()) act = "branch_" + idx;
             if (comp.isEmpty()) comp = "comp_" + act;
-            list.add(new RawActivity(act, toPascalCase(act) + "Service", comp));
+            if (seen.add(act)) {
+                list.add(new RawActivity(act, toPascalCase(act) + "Service", comp));
+            }
             idx++;
+        }
+        return list;
+    }
+
+    private static List<RawActivity> extractTemporalSdkActivities(String content) {
+        List<RawActivity> list = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        // 1) Temporal Go: workflow.ExecuteActivity(ctx, Withdraw, ...)
+        Pattern goPat = Pattern.compile("workflow\\.ExecuteActivity\\s*\\(\\s*[^,]+,\\s*([A-Za-z0-9_\\.]+)");
+        Matcher gm = goPat.matcher(content);
+        while (gm.find()) {
+            String act = gm.group(1);
+            if (act.contains(".")) act = act.substring(act.lastIndexOf('.') + 1);
+            String lower = act.toLowerCase(Locale.ROOT);
+            if (lower.contains("comp") || lower.contains("revert") || lower.contains("cancel")) {
+                continue;
+            }
+            String norm = toSnakeCase(act);
+            if (seen.add(norm)) {
+                list.add(new RawActivity(norm, toPascalCase(act) + "ActivityService", "compensate_" + norm));
+            }
+        }
+        // 2) Temporal TypeScript: await createAccount(...), await addAddress(...)
+        if (list.isEmpty()) {
+            Pattern tsPat = Pattern.compile("await\\s+([a-zA-Z][A-Za-z0-9_]*)\\s*\\(");
+            Matcher tm = tsPat.matcher(content);
+            while (tm.find()) {
+                String act = tm.group(1);
+                String lower = act.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("clear") || lower.startsWith("remove") || lower.startsWith("disconnect")
+                        || lower.startsWith("cancel") || lower.startsWith("compensate") || lower.equals("fn")) {
+                    continue;
+                }
+                String norm = toSnakeCase(act);
+                if (seen.add(norm)) {
+                    list.add(new RawActivity(norm, toPascalCase(act) + "ActivityService", "compensate_" + norm));
+                }
+            }
         }
         return list;
     }
@@ -354,6 +421,18 @@ public final class SagaCaseStudyImporter {
             String method = toSnakeCase(em.group(2));
             if (seen.add(svc + ":" + method)) {
                 list.add(new RawActivity(method, svc, "compensate_" + method));
+            }
+        }
+
+        // Eventuate method-reference style: invokeParticipant(this::beginCancel)
+        if (list.isEmpty()) {
+            Pattern evRef = Pattern.compile("invokeParticipant\\s*\\(\\s*this::([A-Za-z0-9_]+)");
+            Matcher erm = evRef.matcher(content);
+            while (erm.find()) {
+                String method = toSnakeCase(erm.group(1));
+                if (seen.add(method)) {
+                    list.add(new RawActivity(method, toPascalCase(erm.group(1)) + "Service", "undo_" + method));
+                }
             }
         }
 
