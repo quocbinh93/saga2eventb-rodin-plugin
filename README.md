@@ -1,30 +1,82 @@
-# Saga2Event-B Rodin Plugin (`org.saga2eventb.rodin`)
+# Saga2Event-B Rodin Plugin (`org.saga2eventb.rodin` v1.2.0)
 
-End-to-end Eclipse/Rodin OSGi plugin that lets you import **any crawled real-world Saga case study**, automatically normalize it to the standardized `.saga` specification, edit/verify it in a native Rodin Wizard GUI, generate native Rodin **`.buc` / `.bum`** Event-B refinement models (`C0, M0 ⊑ M1 ⊑ M2 ⊑ M3, C_MC, M_MC`), and trigger Rodin's **Static Checker + POG + Auto-Prover** automatically.
+End-to-end Eclipse/Rodin OSGi plugin that imports **real-world Microservices Saga workflows** across **10 industrial formats**, normalizes them into generalized **$N$-step** specifications ($N = 3\dots 16$) with optional **Discrete Logical Timeout (`MAX_TIMEOUT`)** and **2-branch Parallel Fork–Join barriers (`PARALLEL_FORK`)**, generates native Rodin **`.buc` / `.bum`** Event-B refinement models (`C0, M0 ⊑ M1 ⊑ M2 ⊑ M3, C_MC, M_MC`), and automatically runs Rodin's **Static Checker → Proof Obligation Generator (POG) → Auto-Prover**.
 
-## Supported Crawled Input Formats
-1. **Apache Seata Saga Mode** (`.json` with `ServiceTask` / `CompensateState`)
-2. **Netflix / Orkes Conductor** (`.json` with `tasks` / `taskReferenceName`)
-3. **AWS Step Functions ASL** (`.asl.yaml` / `.yaml` / `.json`)
-4. **Camunda BPMN 2.0** (`.bpmn` / `.xml`)
-5. **Java Saga DSL** (`.java` — Eventuate Tram FTGO, Temporal, Camunda Fluent API)
-6. **Native Saga2Event-B** (`.saga`)
+---
 
-## Build & Install into Rodin (`C:\rodin\dropins`)
+## Supported Input Formats (10 Industrial Standards)
+1. **Apache Seata Saga Mode** (`.json` — `ServiceTask` / `CompensateState`)
+2. **AWS Step Functions ASL** (`.asl.yaml` / `.asl.json` — including `Type: Parallel` & `Retry` timeouts)
+3. **Netflix / Orkes Conductor** (`.json` — including `FORK_JOIN` & `timeoutSeconds`)
+4. **CNCF Serverless Workflow / Apache KIE SonataFlow** (`.sw.json` / `.sw.yaml` — `compensatedBy`)
+5. **Camunda BPMN 2.0 / Zeebe / Kafka** (`.bpmn` / `.xml`)
+6. **DTM Distributed Transaction Manager** (`.go` — HTTP & gRPC Saga Barrier)
+7. **Eclipse MicroProfile LRA** (`.java` — `@LRA` / `@Compensate`)
+8. **Temporal Durable Workflows** (`.go`, `.ts`, `.java` — `ExecuteActivity`, `proxyActivities`, `StartToCloseTimeout`)
+9. **Java Saga DSLs** (`.java` — Eventuate Tram FTGO, Camunda Fluent API)
+10. **Native Saga2Event-B** (`.saga`)
 
+---
+
+## Installation in Rodin (`Help → Install New Software...`)
+
+### Option A: Online Installation via Eclipse p2 Update Site *(Recommended)*
+1. Open **Rodin Platform** (v3.8+ / v3.10 on Java 17+).
+2. Go to **Help → Install New Software...**
+3. Click **Add...** and enter:
+   - **Name:** `Saga2Event-B`
+   - **Location:** `https://quocbinh93.github.io/saga2eventb-rodin-plugin/p2/`
+4. Click **Add**, wait a moment for the repository to load, then check:
+   - **Saga2Event-B Verification Tools → Saga2Event-B Rodin Plugin (v1.2.0)**
+5. Click **Next → Next → Accept the license agreement → Finish**.
+6. When prompted with *"Trust unsigned content?"*, select **Unsigned** → **Trust Selected**.
+7. Click **Restart Now** to finish installation.
+
+### Option B: Offline Installation via Archive ZIP (No Internet Required)
+1. Download `Saga2EventB-Rodin-UpdateSite-1.2.0.zip` from [GitHub Releases (v1.2.0)](https://github.com/quocbinh93/saga2eventb-rodin-plugin/releases/tag/v1.2.0).
+2. In Rodin, go to **Help → Install New Software... → Add... → Archive...**
+3. Select the downloaded `Saga2EventB-Rodin-UpdateSite-1.2.0.zip`, set **Name** to `Saga2Event-B Offline`, and click **Add**.
+4. Check **Saga2Event-B Verification Tools → Saga2Event-B Rodin Plugin** → **Next → Finish → Trust Selected → Restart Now**.
+
+### Option C: Quick Local Dropin Installation (Developers)
+1. Copy `dist/org.saga2eventb.rodin_1.2.0.jar` into `<RODIN_HOME>/dropins/`.
+2. Launch Rodin once with `-clean`:
+   ```powershell
+   C:\rodin\rodin.exe -clean
+   ```
+
+---
+
+## Using the Plugin Inside Rodin
+1. Click **Saga2Event-B → Import Crawled Saga & Verify in Rodin...** on Rodin's top menu bar (or **File → New → Other... → Saga2Event-B → Saga Case Study to Event-B Project**).
+2. **Step 1:** Click **Browse...** and choose any Saga workflow file (`.json`, `.yaml`, `.bpmn`, `.java`, `.go`, `.ts`, `.saga`) or paste workflow text directly. The plugin auto-detects the format and normalizes it.
+3. **Step 2:** Review/customize the `.saga` specification and target Rodin Project name, keep **Run Rodin Full Build** checked, and click **Finish**.
+4. Rodin creates the native Event-B project (`.buc`/`.bum`), runs Static Checker + POG + Auto-Prover, and shows a Proof Obligation summary popup.
+5. Right-click the generated `*_MC` machine in **Event-B Explorer** → **Start Animation / Model Checking** (ProB) to verify state-space coverage and LTL properties.
+
+---
+
+## Reproducibility & SHA-256 Integrity Verification
+All release artifacts and raw experimental CSV datasets (`artifacts/results/*.csv`) are covered by cryptographic checksums in [`SHA256SUMS.txt`](SHA256SUMS.txt). Reviewers can verify bit-for-bit integrity via:
+
+```bash
+# Linux / macOS
+sha256sum -c SHA256SUMS.txt
+```
+
+```powershell
+# Windows PowerShell
+Get-Content SHA256SUMS.txt | ForEach-Object {
+    $expected, $path = $_ -split '\s+', 2
+    $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLower()
+    if ($actual -eq $expected) { "OK   $path" } else { "FAIL $path" }
+}
+```
+
+---
+
+## Build from Source (Windows / JDK 17+)
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build_and_install.ps1
+powershell -ExecutionPolicy Bypass -File .\build_p2_site.ps1
 ```
-
-Then start Rodin once with `-clean` so OSGi registers the dropin bundle:
-
-```powershell
-C:\rodin\rodin.exe -clean
-```
-
-## Using the Plugin inside Rodin
-1. In Rodin's top menu bar, click **Saga2Event-B → Import Crawled Saga & Verify in Rodin...** (or **File → New → Other... → Saga2Event-B → Saga Case Study to Event-B Project**).
-2. **Step 1:** Click **Browse...** and pick any crawled workflow file (e.g., from `tool_saga2eventb/examples/crawled_sources/`). The plugin auto-detects the format and normalizes it.
-3. **Step 2:** Review/customize the `.saga` specification and target Rodin Project name, keep **Run Rodin Full Build** checked, and click **Finish**.
-4. Rodin creates the native Event-B project, runs Static Checker + POG + Auto-Prover, and displays the Proof Obligation discharge report.
-5. Right-click `*_MC.bum` → **Start Animation / Model Checking (ProB)** to run exhaustive model checking.
