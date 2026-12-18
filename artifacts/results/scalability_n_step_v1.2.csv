@@ -1,0 +1,7 @@
+Steps_N,Comp_k,Retriable_m,Timeout_Enabled,Parallel_Enabled,GenTime_ms,EventB_LoC,Invariants,Events,Rodin_XML_Valid
+3,1,1,true,true,2.39,1007,55,70,true
+4,2,1,true,true,2.25,1159,56,86,true
+5,3,1,true,true,2.71,1269,57,98,true
+6,4,1,true,true,2.37,1378,58,110,true
+8,6,1,true,true,2.74,1596,60,134,true
+10,8,1,true,true,2.61,1814,62,158,true

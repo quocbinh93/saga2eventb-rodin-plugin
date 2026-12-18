@@ -1,0 +1,9 @@
+component,level,invariants,total_pos,auto_proved,manual_proved,reviewed,undischarged,auto_rate_pct
+Saga_Context,C0,0,0,0,0,0,0,100.0
+Saga_Abstract,M0,6,22,22,0,0,0,100.0
+Saga_Sequential,M1,29,178,178,0,0,0,100.0
+Saga_Concurrency,M2,6,25,25,0,0,0,100.0
+Saga_AsyncMessaging,M3,9,47,47,0,0,0,100.0
+Saga_Context_MC,C_MC,0,0,0,0,0,0,100.0
+Saga_MC,M_MC,0,0,0,0,0,0,100.0
+TOTAL,C0+M0..M3+MC,50,272,272,0,0,0,100.0

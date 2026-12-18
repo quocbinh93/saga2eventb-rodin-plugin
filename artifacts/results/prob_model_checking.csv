@@ -1,0 +1,2 @@
+machine,config,states_total,states_live,states_deadlocked_terminal,transitions_total,invariant_violations,unexpected_deadlocks,ops_covered,ops_total,ltl_p1_no_premature_deadlock,ltl_p2_termination,ltl_p3_comp_recovery,ltl_p4_pivot_irreversible
+Saga_MC,"FUNDS=100;STOCK=10;PRICE=30;QTY=2;RETRIES=2;BG_TX=2;DUP_MSGS=2",135,122,13,169,0,0,17,17,TRUE,TRUE,TRUE,TRUE
