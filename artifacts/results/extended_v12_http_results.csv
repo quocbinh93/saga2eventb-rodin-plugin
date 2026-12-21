@@ -1,0 +1,9 @@
+suite,id,category,description,transitions,passed_or_killed,details
+CONFORMANCE_V12,TC_P09,T+,"Discrete timeout at step 2 -> C2_refund -> C1_cancel",9,true,"OK"
+CONFORMANCE_V12,TC_P10,T+,"Concurrent 2-branch Parallel Fork-Join -> T1..T4 commit",7,true,"OK"
+CONFORMANCE_V12,TC_P11,T+,"Parallel Fork-Join + Timeout + DupComp -> ABORTED reset",12,true,"OK"
+CONFORMANCE_V12,TC_N09,T-,"Reject premature timeout_trigger before MAX_TIMEOUT",1,true,"OK"
+CONFORMANCE_V12,TC_N10,T-,"Reject tick_clock exceeding MAX_TIMEOUT bound",1,true,"OK"
+CONFORMANCE_V12,TC_N11,T-,"Reject T1_create_order before parallel join barrier",1,true,"OK"
+MUTATION_V12,M6,MUTANT,"Suppress compensation trigger when discrete clock reaches MAX_TIMEOUT (livelock/hang)",2,true,"killed_by=TC_P09;TC_P11;first=Oracle A_e mismatch on timeout_trigger_comp_at_async: expected accepted=true but got accepted=false (Mutant M6 suppressed timeout compensation) | Oracle A_e mismatch on C2_refund_payment: expected accepted=true but got accepted=false (Guard failed for C2_refund_payment) | Oracle A_e mismatch on C1_cancel_order: expected accepted=true but got accepted=false (Guard failed for C1_cancel_order) | Expected ABORTED after timeout compensation"
+MUTATION_V12,M7,MUTANT,"Bypass two-branch parallel fork-join barrier before both branches complete",1,true,"killed_by=TC_N11;first=Oracle A_e mismatch on T1_premature_join: expected accepted=false but got accepted=true (T1_OK) | Negative test state-immutability violated on T1_premature_join: Î±(Ïƒ') != Î±(Ïƒ) | inv_m1_par4: step >= 1 => (par_a_done && par_b_done) violated (parA=true, parB=false)"
