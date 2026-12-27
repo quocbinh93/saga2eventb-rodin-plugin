@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<org.eventb.core.machineFile org.eventb.core.configuration="org.eventb.core.fwd" org.eventb.core.generated="false" org.eventb.texttools.text_lastmodified="1795751967252" org.eventb.texttools.text_representation="machine Saga_AsyncMessaging&#10;refines Saga_Concurrency&#10;sees Saga_Context&#10;variables&#10;  abs_status&#10;  abs_balance&#10;  abs_stock&#10;  status&#10;  user_balance&#10;  held_funds&#10;  paid_funds&#10;  stock_available&#10;  stock_reserved&#10;  stock_sold&#10;  step&#10;  is_comp&#10;  retry_count&#10;  sem_lock&#10;  bg_lock&#10;  concurrent_tx_count&#10;  pay_req_in_queue&#10;  pay_processed&#10;  comp_req_in_queue&#10;  comp_processed&#10;  dup_msg_ignored&#10;invariants&#10;  @inv_m3_1 pay_req_in_queue ∈ BOOL&#10;  @inv_m3_2 pay_processed ∈ BOOL&#10;  @inv_m3_3 comp_req_in_queue ∈ BOOL&#10;  @inv_m3_4 comp_processed ∈ BOOL&#10;  @inv_m3_5 dup_msg_ignored ∈ 0‥MAX_DUP_MSGS&#10;  @inv_m3_6 pay_req_in_queue = TRUE ⇒ status = PENDING ∧ step = 1 ∧ pay_processed = FALSE&#10;  @inv_m3_7 (status = PENDING ∧ is_comp = FALSE ∧ pay_processed = TRUE) ⇒ step ≥ 2&#10;  @inv_m3_8 comp_req_in_queue = TRUE ⇒ status = COMPENSATING ∧ step = 2 ∧ comp_processed = FALSE&#10;  @inv_m3_9 comp_processed = TRUE ⇒ status ∈ {COMPENSATING, ABORTED} ∧ step ≤ 1&#10;events&#10;  event INITIALISATION&#10;  then&#10;    @act_abs1 abs_status ≔ INIT&#10;    @act_abs2 abs_balance ≔ INITIAL_FUNDS&#10;    @act_abs3 abs_stock ≔ INITIAL_STOCK&#10;    @act1 status ≔ INIT&#10;    @act2 user_balance ≔ INITIAL_FUNDS&#10;    @act3 held_funds ≔ 0&#10;    @act4 paid_funds ≔ 0&#10;    @act5 stock_available ≔ INITIAL_STOCK&#10;    @act6 stock_reserved ≔ 0&#10;    @act7 stock_sold ≔ 0&#10;    @act8 step ≔ 0&#10;    @act9 is_comp ≔ FALSE&#10;    @act10 retry_count ≔ 0&#10;    @act11 sem_lock ≔ FALSE&#10;    @act12 bg_lock ≔ FALSE&#10;    @act13 concurrent_tx_count ≔ 0&#10;    @act14 pay_req_in_queue ≔ FALSE&#10;    @act15 pay_processed ≔ FALSE&#10;    @act16 comp_req_in_queue ≔ FALSE&#10;    @act17 comp_processed ≔ FALSE&#10;    @act18 dup_msg_ignored ≔ 0&#10;  end&#10;&#10;  event start_saga&#10;  refines start_saga&#10;  where&#10;    @grd1 status = INIT&#10;    @grd_lock bg_lock = FALSE&#10;  then&#10;    @act_abs1 abs_status ≔ PENDING&#10;    @act1 status ≔ PENDING&#10;    @act2 step ≔ 0&#10;    @act3 is_comp ≔ FALSE&#10;    @act4 sem_lock ≔ TRUE&#10;    @act5 pay_req_in_queue ≔ FALSE&#10;    @act6 pay_processed ≔ FALSE&#10;    @act7 comp_req_in_queue ≔ FALSE&#10;    @act8 comp_processed ≔ FALSE&#10;  end&#10;&#10;  event T1_create_order&#10;  refines T1_create_order&#10;  where&#10;    @grd1 status = PENDING&#10;    @grd2 step = 0&#10;    @grd3 is_comp = FALSE&#10;    @grd_lock sem_lock = TRUE&#10;  then&#10;    @act1 step ≔ 1&#10;    @act2 pay_req_in_queue ≔ TRUE&#10;  end&#10;&#10;  event T2_process_payment&#10;  refines T2_process_payment&#10;  where&#10;    @grd1 status = PENDING&#10;    @grd2 step = 1&#10;    @grd3 is_comp = FALSE&#10;    @grd_lock sem_lock = TRUE&#10;    @grd_msg pay_req_in_queue = TRUE&#10;    @grd_idem pay_processed = FALSE&#10;  then&#10;    @act1 user_balance ≔ user_balance − ORDER_PRICE&#10;    @act2 held_funds ≔ ORDER_PRICE&#10;    @act3 step ≔ 2&#10;    @act4 pay_req_in_queue ≔ FALSE&#10;    @act5 pay_processed ≔ TRUE&#10;  end&#10;&#10;  event duplicate_payment_delivery&#10;  where&#10;    @grd1 status = PENDING&#10;    @grd2 step = 2&#10;    @grd3 is_comp = FALSE&#10;    @grd_lock sem_lock = TRUE&#10;    @grd_idem pay_processed = TRUE&#10;    @grd_bound dup_msg_ignored &lt; MAX_DUP_MSGS&#10;  then&#10;    @act1 dup_msg_ignored ≔ dup_msg_ignored + 1&#10;  end&#10;&#10;  event T3_reserve_inventory_pivot&#10;  refines T3_reserve_inventory_pivot&#10;  where&#10;    @grd1 status = PENDING&#10;    @grd2 step = 2&#10;    @grd3 is_comp = FALSE&#10;    @grd_lock sem_lock = TRUE&#10;  then&#10;    @act1 held_funds ≔ 0&#10;    @act2 paid_funds ≔ ORDER_PRICE&#10;    @act3 stock_available ≔ stock_available − ORDER_QTY&#10;    @act4 stock_reserved ≔ ORDER_QTY&#10;    @act5 step ≔ 3&#10;  end&#10;&#10;  event T4_ship_order_commit&#10;  refines T4_ship_order_commit&#10;  where&#10;    @grd1 status = PENDING&#10;    @grd2 step = 3&#10;    @grd3 is_comp = FALSE&#10;    @grd_lock sem_lock = TRUE&#10;  then&#10;    @act_abs1 abs_status ≔ COMMITTED&#10;    @act_abs2 abs_balance ≔ INITIAL_FUNDS − ORDER_PRICE&#10;    @act_abs3 abs_stock ≔ INITIAL_STOCK − ORDER_QTY&#10;    @act1 status ≔ COMMITTED&#10;    @act2 stock_reserved ≔ 0&#10;    @act3 stock_sold ≔ ORDER_QTY&#10;    @act4 step ≔ 4&#10;    @act5 sem_lock ≔ FALSE&#10;  end&#10;&#10;  event retry_shipping&#10;  refines retry_shipping&#10;  where&#10;    @grd1 status = PENDING&#10;    @grd2 step = 3&#10;    @grd3 is_comp = FALSE&#10;    @grd4 retry_count &lt; MAX_RETRIES&#10;    @grd_lock sem_lock = TRUE&#10;  then&#10;    @act1 retry_count ≔ retry_count + 1&#10;  end&#10;&#10;  event fail_at_order&#10;  refines fail_at_order&#10;  where&#10;    @grd1 status = PENDING&#10;    @grd2 step = 0&#10;    @grd3 is_comp = FALSE&#10;    @grd_lock sem_lock = TRUE&#10;  then&#10;    @act_abs1 abs_status ≔ ABORTED&#10;    @act_abs2 abs_balance ≔ INITIAL_FUNDS&#10;    @act_abs3 abs_stock ≔ INITIAL_STOCK&#10;    @act1 status ≔ ABORTED&#10;    @act2 sem_lock ≔ FALSE&#10;  end&#10;&#10;  event fail_at_payment&#10;  refines fail_at_payment&#10;  where&#10;    @grd1 status = PENDING&#10;    @grd2 step = 1&#10;    @grd3 is_comp = FALSE&#10;    @grd_lock sem_lock = TRUE&#10;  then&#10;    @act1 status ≔ COMPENSATING&#10;    @act2 is_comp ≔ TRUE&#10;    @act3 pay_req_in_queue ≔ FALSE&#10;  end&#10;&#10;  event fail_at_inventory&#10;  refines fail_at_inventory&#10;  where&#10;    @grd1 status = PENDING&#10;    @grd2 step = 2&#10;    @grd3 is_comp = FALSE&#10;    @grd_lock sem_lock = TRUE&#10;  then&#10;    @act1 status ≔ COMPENSATING&#10;    @act2 is_comp ≔ TRUE&#10;    @act3 comp_req_in_queue ≔ TRUE&#10;  end&#10;&#10;  event C2_refund_payment&#10;  refines C2_refund_payment&#10;  where&#10;    @grd1 status = COMPENSATING&#10;    @grd2 step = 2&#10;    @grd3 is_comp = TRUE&#10;    @grd_lock sem_lock = TRUE&#10;    @grd_msg comp_req_in_queue = TRUE&#10;    @grd_idem comp_processed = FALSE&#10;  then&#10;    @act1 user_balance ≔ user_balance + held_funds&#10;    @act2 held_funds ≔ 0&#10;    @act3 step ≔ 1&#10;    @act4 comp_req_in_queue ≔ FALSE&#10;    @act5 comp_processed ≔ TRUE&#10;  end&#10;&#10;  event duplicate_compensation_delivery&#10;  where&#10;    @grd1 status = COMPENSATING&#10;    @grd2 step = 1&#10;    @grd3 is_comp = TRUE&#10;    @grd_lock sem_lock = TRUE&#10;    @grd_idem comp_processed = TRUE&#10;    @grd_bound dup_msg_ignored &lt; MAX_DUP_MSGS&#10;  then&#10;    @act1 dup_msg_ignored ≔ dup_msg_ignored + 1&#10;  end&#10;&#10;  event C1_cancel_order&#10;  refines C1_cancel_order&#10;  where&#10;    @grd1 status = COMPENSATING&#10;    @grd2 step = 1&#10;    @grd3 is_comp = TRUE&#10;    @grd_lock sem_lock = TRUE&#10;  then&#10;    @act_abs1 abs_status ≔ ABORTED&#10;    @act_abs2 abs_balance ≔ INITIAL_FUNDS&#10;    @act_abs3 abs_stock ≔ INITIAL_STOCK&#10;    @act1 status ≔ ABORTED&#10;    @act2 step ≔ 0&#10;    @act3 is_comp ≔ FALSE&#10;    @act4 sem_lock ≔ FALSE&#10;  end&#10;&#10;  event bg_saga_acquire_lock&#10;  refines bg_saga_acquire_lock&#10;  where&#10;    @grd1 sem_lock = FALSE&#10;    @grd2 bg_lock = FALSE&#10;    @grd_bound concurrent_tx_count &lt; MAX_BG_TX&#10;  then&#10;    @act1 bg_lock ≔ TRUE&#10;    @act2 concurrent_tx_count ≔ concurrent_tx_count + 1&#10;  end&#10;&#10;  event bg_saga_release_lock&#10;  refines bg_saga_release_lock&#10;  where&#10;    @grd1 bg_lock = TRUE&#10;  then&#10;    @act1 bg_lock ≔ FALSE&#10;  end&#10;end" version="5">
+    <org.eventb.core.refinesMachine name="_OqjmMOJOEfGsvZ04HhzOIQ" org.eventb.core.target="Saga_Concurrency"/>
+    <org.eventb.core.seesContext name="_OqjmMeJOEfGsvZ04HhzOIQ" org.eventb.core.target="Saga_Context"/>
+    <org.eventb.core.event name="'" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="INITIALISATION">
+        <org.eventb.core.action name="_OqkNQOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_status ≔ INIT" org.eventb.core.generated="false" org.eventb.core.label="act_abs1"/>
+        <org.eventb.core.action name="_OqkNQeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_balance ≔ INITIAL_FUNDS" org.eventb.core.generated="false" org.eventb.core.label="act_abs2"/>
+        <org.eventb.core.action name="_OqkNQuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_stock ≔ INITIAL_STOCK" org.eventb.core.generated="false" org.eventb.core.label="act_abs3"/>
+        <org.eventb.core.action name="_Oqk0UOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="status ≔ INIT" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_Oqk0UeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="user_balance ≔ INITIAL_FUNDS" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.action name="_Oqk0UuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="held_funds ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act3"/>
+        <org.eventb.core.action name="_Oqk0U-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="paid_funds ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act4"/>
+        <org.eventb.core.action name="_OqlbYOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="stock_available ≔ INITIAL_STOCK" org.eventb.core.generated="false" org.eventb.core.label="act5"/>
+        <org.eventb.core.action name="_OqlbYeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="stock_reserved ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act6"/>
+        <org.eventb.core.action name="_OqlbYuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="stock_sold ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act7"/>
+        <org.eventb.core.action name="_OqmCcOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="step ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act8"/>
+        <org.eventb.core.action name="_OqmCceJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="is_comp ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act9"/>
+        <org.eventb.core.action name="_OqmCcuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="retry_count ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act10"/>
+        <org.eventb.core.action name="_OqmCc-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="sem_lock ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act11"/>
+        <org.eventb.core.action name="_OqmpgOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="bg_lock ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act12"/>
+        <org.eventb.core.action name="_OqmpgeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="concurrent_tx_count ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act13"/>
+        <org.eventb.core.action name="_OqmpguJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="pay_req_in_queue ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act14"/>
+        <org.eventb.core.action name="_Oqmpg-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="pay_processed ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act15"/>
+        <org.eventb.core.action name="_OqnQkOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="comp_req_in_queue ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act16"/>
+        <org.eventb.core.action name="_OqnQkeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="comp_processed ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act17"/>
+        <org.eventb.core.action name="_Oqn3oOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="dup_msg_ignored ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act18"/>
+    </org.eventb.core.event>
+    <org.eventb.core.variable name="_Oqn3oeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="abs_status"/>
+    <org.eventb.core.variable name="_OqoesOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="abs_balance"/>
+    <org.eventb.core.variable name="_OqoeseJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="abs_stock"/>
+    <org.eventb.core.variable name="_OqoesuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="status"/>
+    <org.eventb.core.variable name="_Oqoes-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="user_balance"/>
+    <org.eventb.core.variable name="_OqoetOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="held_funds"/>
+    <org.eventb.core.variable name="_OqpFwOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="paid_funds"/>
+    <org.eventb.core.variable name="_OqpFweJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="stock_available"/>
+    <org.eventb.core.variable name="_OqpFwuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="stock_reserved"/>
+    <org.eventb.core.variable name="_OqpFw-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="stock_sold"/>
+    <org.eventb.core.variable name="_OqpFxOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="step"/>
+    <org.eventb.core.variable name="_Oqps0OJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="is_comp"/>
+    <org.eventb.core.variable name="_Oqps0eJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="retry_count"/>
+    <org.eventb.core.variable name="_Oqps0uJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="sem_lock"/>
+    <org.eventb.core.variable name="_Oqps0-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="bg_lock"/>
+    <org.eventb.core.variable name="_OqqT4OJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="concurrent_tx_count"/>
+    <org.eventb.core.variable name="_OqqT4eJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="pay_req_in_queue"/>
+    <org.eventb.core.variable name="_OqqT4uJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="pay_processed"/>
+    <org.eventb.core.variable name="_OqqT4-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="comp_req_in_queue"/>
+    <org.eventb.core.variable name="_OqqT5OJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="comp_processed"/>
+    <org.eventb.core.variable name="_Oqq68OJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="dup_msg_ignored"/>
+    <org.eventb.core.invariant name="_Oqq68eJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="inv_m3_1" org.eventb.core.predicate="pay_req_in_queue ∈ BOOL"/>
+    <org.eventb.core.invariant name="_Oqq68uJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="inv_m3_2" org.eventb.core.predicate="pay_processed ∈ BOOL"/>
+    <org.eventb.core.invariant name="_OqriAOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="inv_m3_3" org.eventb.core.predicate="comp_req_in_queue ∈ BOOL"/>
+    <org.eventb.core.invariant name="_OqriAeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="inv_m3_4" org.eventb.core.predicate="comp_processed ∈ BOOL"/>
+    <org.eventb.core.invariant name="_OqriAuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="inv_m3_5" org.eventb.core.predicate="dup_msg_ignored ∈ 0‥MAX_DUP_MSGS"/>
+    <org.eventb.core.invariant name="_OqriA-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="inv_m3_6" org.eventb.core.predicate="pay_req_in_queue = TRUE ⇒ status = PENDING ∧ step = 1 ∧ pay_processed = FALSE"/>
+    <org.eventb.core.invariant name="_OqsJEOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="inv_m3_7" org.eventb.core.predicate="(status = PENDING ∧ is_comp = FALSE ∧ pay_processed = TRUE) ⇒ step ≥ 2"/>
+    <org.eventb.core.invariant name="_OqsJEeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="inv_m3_8" org.eventb.core.predicate="comp_req_in_queue = TRUE ⇒ status = COMPENSATING ∧ step = 2 ∧ comp_processed = FALSE"/>
+    <org.eventb.core.invariant name="_OqsJEuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="inv_m3_9" org.eventb.core.predicate="comp_processed = TRUE ⇒ status ∈ {COMPENSATING, ABORTED} ∧ step ≤ 1"/>
+    <org.eventb.core.event name="_OqswIOJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="start_saga">
+        <org.eventb.core.refinesEvent name="_OqswIeJOEfGsvZ04HhzOIQ" org.eventb.core.target="start_saga"/>
+        <org.eventb.core.guard name="_OqswIuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = INIT"/>
+        <org.eventb.core.guard name="_OqswI-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="bg_lock = FALSE"/>
+        <org.eventb.core.action name="_OqtXMOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_status ≔ PENDING" org.eventb.core.generated="false" org.eventb.core.label="act_abs1"/>
+        <org.eventb.core.action name="_OqtXMeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="status ≔ PENDING" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_OqtXMuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="step ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.action name="_Oqt-QOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="is_comp ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act3"/>
+        <org.eventb.core.action name="_Oqt-QeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="sem_lock ≔ TRUE" org.eventb.core.generated="false" org.eventb.core.label="act4"/>
+        <org.eventb.core.action name="_Oqt-QuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="pay_req_in_queue ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act5"/>
+        <org.eventb.core.action name="_Oqt-Q-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="pay_processed ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act6"/>
+        <org.eventb.core.action name="_Oqt-ROJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="comp_req_in_queue ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act7"/>
+        <org.eventb.core.action name="_OqulUOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="comp_processed ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act8"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_OqulUeJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="T1_create_order">
+        <org.eventb.core.refinesEvent name="_OqulUuJOEfGsvZ04HhzOIQ" org.eventb.core.target="T1_create_order"/>
+        <org.eventb.core.guard name="_OqulU-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = PENDING"/>
+        <org.eventb.core.guard name="_OqulVOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 0"/>
+        <org.eventb.core.guard name="_OqvMYOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = FALSE"/>
+        <org.eventb.core.guard name="_OqvMYeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.action name="_OqvMYuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="step ≔ 1" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_OqvzcOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="pay_req_in_queue ≔ TRUE" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_OqvzceJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="T2_process_payment">
+        <org.eventb.core.refinesEvent name="_OqvzcuJOEfGsvZ04HhzOIQ" org.eventb.core.target="T2_process_payment"/>
+        <org.eventb.core.guard name="_Oqvzc-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = PENDING"/>
+        <org.eventb.core.guard name="_OqvzdOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 1"/>
+        <org.eventb.core.guard name="_OqwagOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = FALSE"/>
+        <org.eventb.core.guard name="_OqwageJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.guard name="_OqwaguJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_msg" org.eventb.core.predicate="pay_req_in_queue = TRUE"/>
+        <org.eventb.core.guard name="_OqxBkOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_idem" org.eventb.core.predicate="pay_processed = FALSE"/>
+        <org.eventb.core.action name="_OqxBkeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="user_balance ≔ user_balance − ORDER_PRICE" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_OqxBkuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="held_funds ≔ ORDER_PRICE" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.action name="_OqxBk-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="step ≔ 2" org.eventb.core.generated="false" org.eventb.core.label="act3"/>
+        <org.eventb.core.action name="_OqxooOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="pay_req_in_queue ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act4"/>
+        <org.eventb.core.action name="_OqxooeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="pay_processed ≔ TRUE" org.eventb.core.generated="false" org.eventb.core.label="act5"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_OqxoouJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="duplicate_payment_delivery">
+        <org.eventb.core.guard name="_Oqxoo-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = PENDING"/>
+        <org.eventb.core.guard name="_OqyPsOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 2"/>
+        <org.eventb.core.guard name="_OqyPseJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = FALSE"/>
+        <org.eventb.core.guard name="_OqyPsuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.guard name="_Oqy2wOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_idem" org.eventb.core.predicate="pay_processed = TRUE"/>
+        <org.eventb.core.action name="_Oqy2weJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="dup_msg_ignored ≔ dup_msg_ignored + 1" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.guard name="_jugMkOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="grd_bound" org.eventb.core.predicate="dup_msg_ignored &lt; MAX_DUP_MSGS"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_Oqy2wuJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="T3_reserve_inventory_pivot">
+        <org.eventb.core.refinesEvent name="_Oqy2w-JOEfGsvZ04HhzOIQ" org.eventb.core.target="T3_reserve_inventory_pivot"/>
+        <org.eventb.core.guard name="_Oqzd0OJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = PENDING"/>
+        <org.eventb.core.guard name="_Oqzd0eJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 2"/>
+        <org.eventb.core.guard name="_Oqzd0uJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = FALSE"/>
+        <org.eventb.core.guard name="_Oqzd0-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.action name="_Oqzd1OJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="held_funds ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_Oqzd1eJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="paid_funds ≔ ORDER_PRICE" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.action name="_Oq0r8OJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="stock_available ≔ stock_available − ORDER_QTY" org.eventb.core.generated="false" org.eventb.core.label="act3"/>
+        <org.eventb.core.action name="_Oq0r8eJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="stock_reserved ≔ ORDER_QTY" org.eventb.core.generated="false" org.eventb.core.label="act4"/>
+        <org.eventb.core.action name="_Oq0r8uJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="step ≔ 3" org.eventb.core.generated="false" org.eventb.core.label="act5"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_Oq1TAOJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="T4_ship_order_commit">
+        <org.eventb.core.refinesEvent name="_Oq1TAeJOEfGsvZ04HhzOIQ" org.eventb.core.target="T4_ship_order_commit"/>
+        <org.eventb.core.guard name="_Oq1TAuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = PENDING"/>
+        <org.eventb.core.guard name="_Oq1TA-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 3"/>
+        <org.eventb.core.guard name="_Oq1TBOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = FALSE"/>
+        <org.eventb.core.guard name="_Oq16EOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.action name="_Oq16EeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_status ≔ COMMITTED" org.eventb.core.generated="false" org.eventb.core.label="act_abs1"/>
+        <org.eventb.core.action name="_Oq16EuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_balance ≔ INITIAL_FUNDS − ORDER_PRICE" org.eventb.core.generated="false" org.eventb.core.label="act_abs2"/>
+        <org.eventb.core.action name="_Oq2hIOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_stock ≔ INITIAL_STOCK − ORDER_QTY" org.eventb.core.generated="false" org.eventb.core.label="act_abs3"/>
+        <org.eventb.core.action name="_Oq2hIeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="status ≔ COMMITTED" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_Oq2hIuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="stock_reserved ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.action name="_Oq2hI-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="stock_sold ≔ ORDER_QTY" org.eventb.core.generated="false" org.eventb.core.label="act3"/>
+        <org.eventb.core.action name="_Oq2hJOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="step ≔ 4" org.eventb.core.generated="false" org.eventb.core.label="act4"/>
+        <org.eventb.core.action name="_Oq2hJeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="sem_lock ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act5"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_Oq2hJuJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="retry_shipping">
+        <org.eventb.core.refinesEvent name="_Oq3IMOJOEfGsvZ04HhzOIQ" org.eventb.core.target="retry_shipping"/>
+        <org.eventb.core.guard name="_Oq3IMeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = PENDING"/>
+        <org.eventb.core.guard name="_Oq3IMuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 3"/>
+        <org.eventb.core.guard name="_Oq3vQOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = FALSE"/>
+        <org.eventb.core.guard name="_Oq3vQeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd4" org.eventb.core.predicate="retry_count &lt; MAX_RETRIES"/>
+        <org.eventb.core.guard name="_Oq3vQuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.action name="_Oq3vQ-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="retry_count ≔ retry_count + 1" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_Oq4WUOJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="fail_at_order">
+        <org.eventb.core.refinesEvent name="_Oq4WUeJOEfGsvZ04HhzOIQ" org.eventb.core.target="fail_at_order"/>
+        <org.eventb.core.guard name="_Oq4WUuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = PENDING"/>
+        <org.eventb.core.guard name="_Oq4WU-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 0"/>
+        <org.eventb.core.guard name="_Oq49YOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = FALSE"/>
+        <org.eventb.core.guard name="_Oq49YeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.action name="_Oq49YuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_status ≔ ABORTED" org.eventb.core.generated="false" org.eventb.core.label="act_abs1"/>
+        <org.eventb.core.action name="_Oq49Y-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_balance ≔ INITIAL_FUNDS" org.eventb.core.generated="false" org.eventb.core.label="act_abs2"/>
+        <org.eventb.core.action name="_Oq5kcOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_stock ≔ INITIAL_STOCK" org.eventb.core.generated="false" org.eventb.core.label="act_abs3"/>
+        <org.eventb.core.action name="_Oq5kceJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="status ≔ ABORTED" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_Oq5kcuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="sem_lock ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_Oq6LgOJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="fail_at_payment">
+        <org.eventb.core.refinesEvent name="_Oq6LgeJOEfGsvZ04HhzOIQ" org.eventb.core.target="fail_at_payment"/>
+        <org.eventb.core.guard name="_Oq6LguJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = PENDING"/>
+        <org.eventb.core.guard name="_Oq6ykOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 1"/>
+        <org.eventb.core.guard name="_Oq6ykeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = FALSE"/>
+        <org.eventb.core.guard name="_Oq6ykuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.action name="_Oq7ZoOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="status ≔ COMPENSATING" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_Oq7ZoeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="is_comp ≔ TRUE" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.action name="_Oq7ZouJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="pay_req_in_queue ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act3"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_Oq7Zo-JOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="fail_at_inventory">
+        <org.eventb.core.refinesEvent name="_Oq8AsOJOEfGsvZ04HhzOIQ" org.eventb.core.target="fail_at_inventory"/>
+        <org.eventb.core.guard name="_Oq8AseJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = PENDING"/>
+        <org.eventb.core.guard name="_Oq8AsuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 2"/>
+        <org.eventb.core.guard name="_Oq8As-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = FALSE"/>
+        <org.eventb.core.guard name="_Oq8AtOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.action name="_Oq8nwOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="status ≔ COMPENSATING" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_Oq8nweJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="is_comp ≔ TRUE" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.action name="_Oq8nwuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="comp_req_in_queue ≔ TRUE" org.eventb.core.generated="false" org.eventb.core.label="act3"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_Oq8nw-JOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="C2_refund_payment">
+        <org.eventb.core.refinesEvent name="_Oq9O0OJOEfGsvZ04HhzOIQ" org.eventb.core.target="C2_refund_payment"/>
+        <org.eventb.core.guard name="_Oq9O0eJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = COMPENSATING"/>
+        <org.eventb.core.guard name="_Oq9O0uJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 2"/>
+        <org.eventb.core.guard name="_Oq9O0-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = TRUE"/>
+        <org.eventb.core.guard name="_Oq914OJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.guard name="_Oq914eJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_msg" org.eventb.core.predicate="comp_req_in_queue = TRUE"/>
+        <org.eventb.core.guard name="_Oq914uJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_idem" org.eventb.core.predicate="comp_processed = FALSE"/>
+        <org.eventb.core.action name="_Oq-c8OJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="user_balance ≔ user_balance + held_funds" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_Oq-c8eJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="held_funds ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.action name="_Oq-c8uJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="step ≔ 1" org.eventb.core.generated="false" org.eventb.core.label="act3"/>
+        <org.eventb.core.action name="_Oq_EAOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="comp_req_in_queue ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act4"/>
+        <org.eventb.core.action name="_Oq_EAeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="comp_processed ≔ TRUE" org.eventb.core.generated="false" org.eventb.core.label="act5"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_Oq_EAuJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="duplicate_compensation_delivery">
+        <org.eventb.core.guard name="_Oq_EA-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = COMPENSATING"/>
+        <org.eventb.core.guard name="_Oq_rEOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 1"/>
+        <org.eventb.core.guard name="_Oq_rEeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = TRUE"/>
+        <org.eventb.core.guard name="_Oq_rEuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.guard name="_Oq_rE-JOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_idem" org.eventb.core.predicate="comp_processed = TRUE"/>
+        <org.eventb.core.action name="_Oq_rFOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="dup_msg_ignored ≔ dup_msg_ignored + 1" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.guard name="_juvdIOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="grd_bound" org.eventb.core.predicate="dup_msg_ignored &lt; MAX_DUP_MSGS"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_Oq_rFeJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="C1_cancel_order">
+        <org.eventb.core.refinesEvent name="_OrASIOJOEfGsvZ04HhzOIQ" org.eventb.core.target="C1_cancel_order"/>
+        <org.eventb.core.guard name="_OrASIeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="status = COMPENSATING"/>
+        <org.eventb.core.guard name="_OrASIuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="step = 1"/>
+        <org.eventb.core.guard name="_OrA5MOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd3" org.eventb.core.predicate="is_comp = TRUE"/>
+        <org.eventb.core.guard name="_OrA5MeJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd_lock" org.eventb.core.predicate="sem_lock = TRUE"/>
+        <org.eventb.core.action name="_OrA5MuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_status ≔ ABORTED" org.eventb.core.generated="false" org.eventb.core.label="act_abs1"/>
+        <org.eventb.core.action name="_OrA5M-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_balance ≔ INITIAL_FUNDS" org.eventb.core.generated="false" org.eventb.core.label="act_abs2"/>
+        <org.eventb.core.action name="_OrBgQOJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="abs_stock ≔ INITIAL_STOCK" org.eventb.core.generated="false" org.eventb.core.label="act_abs3"/>
+        <org.eventb.core.action name="_OrBgQeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="status ≔ ABORTED" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_OrBgQuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="step ≔ 0" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.action name="_OrBgQ-JOEfGsvZ04HhzOIQ" org.eventb.core.assignment="is_comp ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act3"/>
+        <org.eventb.core.action name="_OrBgROJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="sem_lock ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act4"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_OrCHUOJOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="bg_saga_acquire_lock">
+        <org.eventb.core.refinesEvent name="_OrCHUeJOEfGsvZ04HhzOIQ" org.eventb.core.target="bg_saga_acquire_lock"/>
+        <org.eventb.core.guard name="_OrCHUuJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="sem_lock = FALSE"/>
+        <org.eventb.core.guard name="_OrCuYOJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd2" org.eventb.core.predicate="bg_lock = FALSE"/>
+        <org.eventb.core.action name="_OrCuYeJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="bg_lock ≔ TRUE" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+        <org.eventb.core.action name="_OrCuYuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="concurrent_tx_count ≔ concurrent_tx_count + 1" org.eventb.core.generated="false" org.eventb.core.label="act2"/>
+        <org.eventb.core.guard name="_juygcOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="grd_bound" org.eventb.core.predicate="concurrent_tx_count &lt; MAX_BG_TX"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_OrCuY-JOEfGsvZ04HhzOIQ" org.eventb.core.convergence="0" org.eventb.core.extended="false" org.eventb.core.generated="false" org.eventb.core.label="bg_saga_release_lock">
+        <org.eventb.core.refinesEvent name="_OrDVcOJOEfGsvZ04HhzOIQ" org.eventb.core.target="bg_saga_release_lock"/>
+        <org.eventb.core.guard name="_OrDVceJOEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="grd1" org.eventb.core.predicate="bg_lock = TRUE"/>
+        <org.eventb.core.action name="_OrDVcuJOEfGsvZ04HhzOIQ" org.eventb.core.assignment="bg_lock ≔ FALSE" org.eventb.core.generated="false" org.eventb.core.label="act1"/>
+    </org.eventb.core.event>
+</org.eventb.core.machineFile>

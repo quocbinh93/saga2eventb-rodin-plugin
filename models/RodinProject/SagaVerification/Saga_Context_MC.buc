@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<org.eventb.core.contextFile org.eventb.core.configuration="org.eventb.core.fwd;de.prob.symbolic.ctxBase" org.eventb.core.generated="false" org.eventb.texttools.text_lastmodified="1795752007444" org.eventb.texttools.text_representation="context Saga_Context_MC&#10;extends Saga_Context&#10;axioms&#10;  @mc1 INITIAL_FUNDS = 100&#10;  @mc2 INITIAL_STOCK = 10&#10;  @mc3 ORDER_PRICE = 30&#10;  @mc4 ORDER_QTY = 2&#10;  @mc5 MAX_RETRIES = 2&#10;  @mc6 MAX_BG_TX = 2&#10;  @mc7 MAX_DUP_MSGS = 2&#10;end" version="3">
+    <org.eventb.core.extendsContext name="_ptLKcOoOEfGYw4WjyzFvkw" org.eventb.core.target="Saga_Context"/>
+    <org.eventb.core.axiom name="_ptLxgOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="mc1" org.eventb.core.predicate="INITIAL_FUNDS = 100"/>
+    <org.eventb.core.axiom name="_ptLxgeoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="mc2" org.eventb.core.predicate="INITIAL_STOCK = 10"/>
+    <org.eventb.core.axiom name="_ptLxguoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="mc3" org.eventb.core.predicate="ORDER_PRICE = 30"/>
+    <org.eventb.core.axiom name="_ptMYkOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="mc4" org.eventb.core.predicate="ORDER_QTY = 2"/>
+    <org.eventb.core.axiom name="_ptMYkeoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="mc5" org.eventb.core.predicate="MAX_RETRIES = 2"/>
+    <org.eventb.core.axiom name="_ptM_oOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="mc6" org.eventb.core.predicate="MAX_BG_TX = 2"/>
+    <org.eventb.core.axiom name="_ptM_oeoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="mc7" org.eventb.core.predicate="MAX_DUP_MSGS = 2"/>
+</org.eventb.core.contextFile>

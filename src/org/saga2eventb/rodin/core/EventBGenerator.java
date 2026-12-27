@@ -372,8 +372,11 @@ public final class EventBGenerator {
                 sb.append("  event duplicate_payment_delivery\n")
                         .append("  where\n")
                         .append("    @grd1 status = PENDING\n")
-                        .append("    @grd2 pay_processed = TRUE\n")
-                        .append("    @grd3 dup_msg_ignored < MAX_DUP_MSGS\n")
+                        .append("    @grd2 step = ").append(a).append('\n')
+                        .append("    @grd3 is_comp = FALSE\n")
+                        .append("    @grd_lock sem_lock = TRUE\n")
+                        .append("    @grd_idem pay_processed = TRUE\n")
+                        .append("    @grd_bound dup_msg_ignored < MAX_DUP_MSGS\n")
                         .append("  then\n")
                         .append("    @act1 dup_msg_ignored ≔ dup_msg_ignored + 1\n")
                         .append("  end\n\n");
@@ -392,11 +395,22 @@ public final class EventBGenerator {
             appendCompEvent(sb, s, st, true, true);
             if (st.index == a) {
                 sb.append("  event duplicate_compensation_delivery\n")
-                        .append("  where\n")
-                        .append("    @grd1 status ∈ {COMPENSATING, ABORTED}\n")
-                        .append("    @grd2 comp_processed = TRUE\n")
-                        .append("    @grd3 dup_msg_ignored < MAX_DUP_MSGS\n")
-                        .append("  then\n")
+                        .append("  where\n");
+                if (a >= 2) {
+                    sb.append("    @grd1 status = COMPENSATING\n")
+                            .append("    @grd2 step = ").append(a - 1).append('\n')
+                            .append("    @grd3 is_comp = TRUE\n")
+                            .append("    @grd_lock sem_lock = TRUE\n")
+                            .append("    @grd_idem comp_processed = TRUE\n")
+                            .append("    @grd_bound dup_msg_ignored < MAX_DUP_MSGS\n");
+                } else {
+                    sb.append("    @grd1 status = ABORTED\n")
+                            .append("    @grd2 step = 0\n")
+                            .append("    @grd3 is_comp = FALSE\n")
+                            .append("    @grd_idem comp_processed = TRUE\n")
+                            .append("    @grd_bound dup_msg_ignored < MAX_DUP_MSGS\n");
+                }
+                sb.append("  then\n")
                         .append("    @act1 dup_msg_ignored ≔ dup_msg_ignored + 1\n")
                         .append("  end\n\n");
             }

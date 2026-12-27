@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<org.eventb.core.machineFile org.eventb.core.configuration="org.eventb.core.fwd" org.eventb.core.generated="false" org.eventb.texttools.text_lastmodified="1795752028099" org.eventb.texttools.text_representation="machine Saga_MC&#10;refines Saga_AsyncMessaging&#10;sees Saga_Context_MC&#10;variables&#10;  abs_status&#10;  abs_balance&#10;  abs_stock&#10;  status&#10;  user_balance&#10;  held_funds&#10;  paid_funds&#10;  stock_available&#10;  stock_reserved&#10;  stock_sold&#10;  step&#10;  is_comp&#10;  retry_count&#10;  sem_lock&#10;  bg_lock&#10;  concurrent_tx_count&#10;  pay_req_in_queue&#10;  pay_processed&#10;  comp_req_in_queue&#10;  comp_processed&#10;  dup_msg_ignored&#10;events&#10;  event INITIALISATION&#10;  extends INITIALISATION&#10;  end&#10;&#10;  event start_saga&#10;  extends start_saga&#10;  end&#10;&#10;  event T1_create_order&#10;  extends T1_create_order&#10;  end&#10;&#10;  event T2_process_payment&#10;  extends T2_process_payment&#10;  end&#10;&#10;  event duplicate_payment_delivery&#10;  extends duplicate_payment_delivery&#10;  end&#10;&#10;  event T3_reserve_inventory_pivot&#10;  extends T3_reserve_inventory_pivot&#10;  end&#10;&#10;  event T4_ship_order_commit&#10;  extends T4_ship_order_commit&#10;  end&#10;&#10;  event retry_shipping&#10;  extends retry_shipping&#10;  end&#10;&#10;  event fail_at_order&#10;  extends fail_at_order&#10;  end&#10;&#10;  event fail_at_payment&#10;  extends fail_at_payment&#10;  end&#10;&#10;  event fail_at_inventory&#10;  extends fail_at_inventory&#10;  end&#10;&#10;  event C2_refund_payment&#10;  extends C2_refund_payment&#10;  end&#10;&#10;  event duplicate_compensation_delivery&#10;  extends duplicate_compensation_delivery&#10;  end&#10;&#10;  event C1_cancel_order&#10;  extends C1_cancel_order&#10;  end&#10;&#10;  event bg_saga_acquire_lock&#10;  extends bg_saga_acquire_lock&#10;  end&#10;&#10;  event bg_saga_release_lock&#10;  extends bg_saga_release_lock&#10;  end&#10;end" version="5">
+    <org.eventb.core.refinesMachine name="_syKlcOoOEfGYw4WjyzFvkw" org.eventb.core.target="Saga_AsyncMessaging"/>
+    <org.eventb.core.seesContext name="_syKlceoOEfGYw4WjyzFvkw" org.eventb.core.target="Saga_Context_MC"/>
+    <org.eventb.core.event name="'" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="INITIALISATION"/>
+    <org.eventb.core.variable name="_syLzkOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="abs_status"/>
+    <org.eventb.core.variable name="_syLzkeoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="abs_balance"/>
+    <org.eventb.core.variable name="_syLzkuoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="abs_stock"/>
+    <org.eventb.core.variable name="_syLzk-oOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="status"/>
+    <org.eventb.core.variable name="_syLzlOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="user_balance"/>
+    <org.eventb.core.variable name="_syMaoOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="held_funds"/>
+    <org.eventb.core.variable name="_syMaoeoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="paid_funds"/>
+    <org.eventb.core.variable name="_syMaouoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="stock_available"/>
+    <org.eventb.core.variable name="_syMao-oOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="stock_reserved"/>
+    <org.eventb.core.variable name="_syMapOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="stock_sold"/>
+    <org.eventb.core.variable name="_syNBsOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="step"/>
+    <org.eventb.core.variable name="_syNBseoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="is_comp"/>
+    <org.eventb.core.variable name="_syNBsuoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="retry_count"/>
+    <org.eventb.core.variable name="_syNBs-oOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="sem_lock"/>
+    <org.eventb.core.variable name="_syNBtOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="bg_lock"/>
+    <org.eventb.core.variable name="_syNowOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="concurrent_tx_count"/>
+    <org.eventb.core.variable name="_syNoweoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="pay_req_in_queue"/>
+    <org.eventb.core.variable name="_syNowuoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="pay_processed"/>
+    <org.eventb.core.variable name="_syNow-oOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="comp_req_in_queue"/>
+    <org.eventb.core.variable name="_syNoxOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="comp_processed"/>
+    <org.eventb.core.variable name="_syOP0OoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="dup_msg_ignored"/>
+    <org.eventb.core.event name="_syOP0eoOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="start_saga">
+        <org.eventb.core.refinesEvent name="_syOP0uoOEfGYw4WjyzFvkw" org.eventb.core.target="start_saga"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syOP0-oOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="T1_create_order">
+        <org.eventb.core.refinesEvent name="_syO24OoOEfGYw4WjyzFvkw" org.eventb.core.target="T1_create_order"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syO24eoOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="T2_process_payment">
+        <org.eventb.core.refinesEvent name="_syO24uoOEfGYw4WjyzFvkw" org.eventb.core.target="T2_process_payment"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syO24-oOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="duplicate_payment_delivery">
+        <org.eventb.core.refinesEvent name="_syPd8OoOEfGYw4WjyzFvkw" org.eventb.core.target="duplicate_payment_delivery"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syPd8eoOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="T3_reserve_inventory_pivot">
+        <org.eventb.core.refinesEvent name="_syPd8uoOEfGYw4WjyzFvkw" org.eventb.core.target="T3_reserve_inventory_pivot"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syPd8-oOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="T4_ship_order_commit">
+        <org.eventb.core.refinesEvent name="_syQFAOoOEfGYw4WjyzFvkw" org.eventb.core.target="T4_ship_order_commit"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syQFAeoOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="retry_shipping">
+        <org.eventb.core.refinesEvent name="_syQFAuoOEfGYw4WjyzFvkw" org.eventb.core.target="retry_shipping"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syQFA-oOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="fail_at_order">
+        <org.eventb.core.refinesEvent name="_syQsEOoOEfGYw4WjyzFvkw" org.eventb.core.target="fail_at_order"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syQsEeoOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="fail_at_payment">
+        <org.eventb.core.refinesEvent name="_syQsEuoOEfGYw4WjyzFvkw" org.eventb.core.target="fail_at_payment"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syQsE-oOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="fail_at_inventory">
+        <org.eventb.core.refinesEvent name="_syQsFOoOEfGYw4WjyzFvkw" org.eventb.core.target="fail_at_inventory"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syQsFeoOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="C2_refund_payment">
+        <org.eventb.core.refinesEvent name="_syRTIOoOEfGYw4WjyzFvkw" org.eventb.core.target="C2_refund_payment"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syRTIeoOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="duplicate_compensation_delivery">
+        <org.eventb.core.refinesEvent name="_syRTIuoOEfGYw4WjyzFvkw" org.eventb.core.target="duplicate_compensation_delivery"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syRTI-oOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="C1_cancel_order">
+        <org.eventb.core.refinesEvent name="_syRTJOoOEfGYw4WjyzFvkw" org.eventb.core.target="C1_cancel_order"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syRTJeoOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="bg_saga_acquire_lock">
+        <org.eventb.core.refinesEvent name="_syRTJuoOEfGYw4WjyzFvkw" org.eventb.core.target="bg_saga_acquire_lock"/>
+    </org.eventb.core.event>
+    <org.eventb.core.event name="_syRTJ-oOEfGYw4WjyzFvkw" org.eventb.core.convergence="0" org.eventb.core.extended="true" org.eventb.core.generated="false" org.eventb.core.label="bg_saga_release_lock">
+        <org.eventb.core.refinesEvent name="_syShQOoOEfGYw4WjyzFvkw" org.eventb.core.target="bg_saga_release_lock"/>
+    </org.eventb.core.event>
+</org.eventb.core.machineFile>
