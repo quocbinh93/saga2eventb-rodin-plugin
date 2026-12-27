@@ -1,0 +1,21 @@
+# Case Study 2: Travel Booking Distributed Saga (Flight, Payment, Hotel-Pivot, Ticket)
+PREFIX = TravelSaga
+TITLE = Travel Booking Distributed Saga
+PRIMARY_RESOURCE = INITIAL_CREDIT
+PRIMARY_COST = TRIP_FARE
+SECONDARY_RESOURCE = INITIAL_ROOMS
+SECONDARY_COST = ROOM_COUNT
+INITIAL_PRIMARY = 500
+INITIAL_SECONDARY = 8
+ORDER_PRIMARY_COST = 150
+ORDER_SECONDARY_COST = 1
+MAX_PRIMARY_BOUND = 500
+MAX_SECONDARY_BOUND = 8
+MAX_RETRIES = 3
+MAX_BG_TX = 2
+MAX_DUP_MSGS = 2
+# STEP index | service | kind | txEvent | compEvent | failOrRetryEvent | asyncFlag
+STEP 1 | FlightService | COMPENSATABLE | T1_hold_flight | C1_release_flight | fail_at_flight | SYNC
+STEP 2 | BillingService | COMPENSATABLE | T2_charge_card | C2_refund_card | fail_at_billing | ASYNC
+STEP 3 | HotelService | PIVOT | T3_confirm_hotel_pivot | - | fail_at_hotel | SYNC
+STEP 4 | TicketService | RETRIABLE | T4_issue_itinerary_commit | - | retry_itinerary | SYNC

@@ -21,9 +21,10 @@ import java.util.Map;
 public final class PluginCoreSelfTest {
 
     public static void main(String[] args) throws Exception {
+        Path repoCrawled = Path.of("artifacts", "benchmarks", "crawled_sources");
         Path crawledDir = args.length > 0
                 ? Path.of(args[0])
-                : Path.of("..", "tool_saga2eventb", "examples", "crawled_sources");
+                : (Files.isDirectory(repoCrawled) ? repoCrawled : Path.of("..", "tool_saga2eventb", "examples", "crawled_sources"));
 
         List<String> testFiles = List.of(
                 "apache_seata_reduce_inventory_balance.json",

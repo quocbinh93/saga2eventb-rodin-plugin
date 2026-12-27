@@ -56,6 +56,30 @@ End-to-end Eclipse/Rodin OSGi plugin that imports **real-world Microservices Sag
 
 ---
 
+## Reproducing the Benchmarks & HTTP Experiments (Relative Paths)
+
+All 25 benchmark input workflows (22 public industrial workflows in `artifacts/benchmarks/crawled_sources/` with upstream provenance in `artifacts/benchmarks/crawled_sources/README.md`, plus 3 author-constructed `.saga` specifications in `artifacts/benchmarks/`), the verified Rodin proof workspace (`models/RodinProject/SagaVerification/`), and the Java 17 HTTP microservice prototype (`artifacts/microservices_prototype/`) are bundled directly in this repository.
+
+Run all commands below from the **repository root** using relative paths (JDK 17+ required):
+
+```bash
+# 1. Self-test (10 formats, 70 native Rodin XML files)
+java -cp dist/org.saga2eventb.rodin_1.2.0.jar org.saga2eventb.rodin.test.PluginCoreSelfTest artifacts/benchmarks/crawled_sources
+
+# 2. Full 25-workflow generalization benchmark -> artifacts/results/benchmark_25_v1.2.csv
+java -cp dist/org.saga2eventb.rodin_1.2.0.jar org.saga2eventb.rodin.test.Full25BenchmarkRunner artifacts/benchmarks artifacts/results
+
+# 3. N-step scalability sweep (N = 3..10, Timeout + Parallel) -> artifacts/results/scalability_n_step_v1.2.csv
+java -cp dist/org.saga2eventb.rodin_1.2.0.jar org.saga2eventb.rodin.test.BenchmarkSuiteRunner artifacts/benchmarks artifacts/results
+
+# 4. HTTP Microservices conformance, mutation (M1-M7), N-step HTTP, and performance experiments
+javac -d artifacts/microservices_prototype/out artifacts/microservices_prototype/src/sagaproto/*.java
+java -cp artifacts/microservices_prototype/out sagaproto.ExperimentRunner artifacts/microservices_prototype
+java -cp artifacts/microservices_prototype/out sagaproto.ExtendedV12ExperimentRunner artifacts/microservices_prototype
+```
+
+---
+
 ## Reproducibility & SHA-256 Integrity Verification
 All release artifacts and raw experimental CSV datasets (`artifacts/results/*.csv`) are covered by cryptographic checksums in [`SHA256SUMS.txt`](SHA256SUMS.txt). Reviewers can verify bit-for-bit integrity via:
 

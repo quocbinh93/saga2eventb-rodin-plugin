@@ -1,0 +1,21 @@
+# Case Study 3: Healthcare Insurance Claim Settlement Saga
+PREFIX = ClaimSaga
+TITLE = Healthcare Claim Settlement Saga
+PRIMARY_RESOURCE = INITIAL_POOL_BUDGET
+PRIMARY_COST = CLAIM_AMOUNT
+SECONDARY_RESOURCE = INITIAL_APPROVAL_QUOTA
+SECONDARY_COST = CLAIM_UNITS
+INITIAL_PRIMARY = 200
+INITIAL_SECONDARY = 10
+ORDER_PRIMARY_COST = 50
+ORDER_SECONDARY_COST = 1
+MAX_PRIMARY_BOUND = 200
+MAX_SECONDARY_BOUND = 10
+MAX_RETRIES = 2
+MAX_BG_TX = 2
+MAX_DUP_MSGS = 2
+# STEP index | service | kind | txEvent | compEvent | failOrRetryEvent | asyncFlag
+STEP 1 | IntakeService | COMPENSATABLE | T1_register_claim | C1_void_claim | fail_at_intake | SYNC
+STEP 2 | EscrowService | COMPENSATABLE | T2_allocate_payout | C2_release_payout | fail_at_allocation | ASYNC
+STEP 3 | AdjudicationService | PIVOT | T3_approve_claim_pivot | - | fail_at_adjudication | SYNC
+STEP 4 | DisbursementService | RETRIABLE | T4_transfer_funds_commit | - | retry_transfer | SYNC

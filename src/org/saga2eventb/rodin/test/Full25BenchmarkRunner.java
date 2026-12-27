@@ -26,9 +26,15 @@ import java.util.Map;
 public final class Full25BenchmarkRunner {
 
     public static void main(String[] args) throws Exception {
-        Path examplesDir = Path.of("..", "tool_saga2eventb", "examples");
+        Path repoBench = Path.of("artifacts", "benchmarks");
+        Path examplesDir = args.length > 0
+                ? Path.of(args[0])
+                : (Files.isDirectory(repoBench) ? repoBench : Path.of("..", "tool_saga2eventb", "examples"));
         Path crawledDir = examplesDir.resolve("crawled_sources");
-        Path resultsDir = Path.of("..", "experiments", "results");
+        Path repoResults = Path.of("artifacts", "results");
+        Path resultsDir = args.length > 1
+                ? Path.of(args[1])
+                : (Files.isDirectory(repoBench) ? repoResults : Path.of("..", "experiments", "results"));
         Files.createDirectories(resultsDir);
 
         List<Path> files = new ArrayList<>();
@@ -96,7 +102,7 @@ public final class Full25BenchmarkRunner {
 
             SagaSpec s = res.spec;
             csv.append(String.format(Locale.US,
-                    "%d,\"%s\",\"%s\",%d,%d,%d,%d,%d,%d,%s,%.2f,%d,%d,%d,%s%n",
+                    "%d,\"%s\",\"%s\",%d,%d,%d,%d,%d,%d,%s,%.2f,%d,%d,%d,%s\n",
                     idx, fname, res.detectedFormat.name(), rawCount,
                     s.steps.size(), s.compensatableCount(), s.pivotIndex(), s.retriableCount(),
                     s.maxTimeout, s.hasParallelFork(), genMs, loc, invCount, evtCount, xmlValid));

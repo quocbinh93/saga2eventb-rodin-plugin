@@ -1,0 +1,21 @@
+# Primary Case Study: E-Commerce Order Fulfillment Saga (matches Rodin SagaVerification 1:1)
+PREFIX = Saga
+TITLE = E-Commerce Order Fulfillment Saga
+PRIMARY_RESOURCE = INITIAL_FUNDS
+PRIMARY_COST = ORDER_PRICE
+SECONDARY_RESOURCE = INITIAL_STOCK
+SECONDARY_COST = ORDER_QTY
+INITIAL_PRIMARY = 100
+INITIAL_SECONDARY = 10
+ORDER_PRIMARY_COST = 30
+ORDER_SECONDARY_COST = 2
+MAX_PRIMARY_BOUND = 100
+MAX_SECONDARY_BOUND = 10
+MAX_RETRIES = 2
+MAX_BG_TX = 2
+MAX_DUP_MSGS = 2
+# STEP index | service | kind | txEvent | compEvent | failOrRetryEvent | asyncFlag
+STEP 1 | OrderService | COMPENSATABLE | T1_create_order | C1_cancel_order | fail_at_order | SYNC
+STEP 2 | PaymentService | COMPENSATABLE | T2_process_payment | C2_refund_payment | fail_at_payment | ASYNC
+STEP 3 | InventoryService | PIVOT | T3_reserve_inventory_pivot | - | fail_at_inventory | SYNC
+STEP 4 | ShippingService | RETRIABLE | T4_ship_order_commit | - | retry_shipping | SYNC
