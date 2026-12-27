@@ -1,4 +1,6 @@
 *.csv text eol=lf
+*.ltl text eol=lf
+*.txt text eol=lf
 SHA256SUMS.txt text eol=lf
 *.buc text eol=lf
 *.bum text eol=lf

@@ -1,0 +1,23 @@
+# ProB LTL Temporal Properties for Saga_MC (Finite Instantiation of M3)
+# Rodin Project : models/RodinProject/SagaVerification/
+# Machine       : Saga_MC (refines Saga_AsyncMessaging, sees Saga_Context_MC)
+# Configuration : INITIAL_FUNDS=100, INITIAL_STOCK=10, ORDER_PRICE=30, ORDER_QTY=2,
+#                 MAX_RETRIES=2, MAX_BG_TX=2, MAX_DUP_MSGS=2
+# Symmetry      : None (exhaustive explicit-state exploration)
+
+# P1: No Premature Deadlock
+# Every deadlocked state must be a valid terminal Saga state (COMMITTED or ABORTED).
+G (deadlock => {status : {COMMITTED, ABORTED}})
+
+# P2: Eventual Termination (Semantic Atomicity Liveness)
+# Every execution path eventually reaches COMMITTED or ABORTED.
+F {status : {COMMITTED, ABORTED}}
+
+# P3: Full Compensation Recovery
+# Whenever compensation starts, the Saga eventually aborts with all funds and stock restored.
+G ({status = COMPENSATING} => F {status = ABORTED & user_balance = INITIAL_FUNDS & stock_available = INITIAL_STOCK})
+
+# P4: Pivot Irreversibility and Eventual Commitment
+# Once the pivot T3_reserve_inventory_pivot completes (step = 3), backward compensation/abort
+# is permanently prohibited and the Saga eventually commits.
+G ({step = 3} => (G {status /= ABORTED & status /= COMPENSATING} & F {status = COMMITTED}))

@@ -58,7 +58,7 @@ End-to-end Eclipse/Rodin OSGi plugin that imports **real-world Microservices Sag
 
 ## Reproducing the Benchmarks & HTTP Experiments (Relative Paths)
 
-All 25 benchmark input workflows (22 public industrial workflows in `artifacts/benchmarks/crawled_sources/` with upstream provenance in `artifacts/benchmarks/crawled_sources/README.md`, plus 3 author-constructed `.saga` specifications in `artifacts/benchmarks/`), the verified Rodin proof workspace (`models/RodinProject/SagaVerification/`), and the Java 17 HTTP microservice prototype (`artifacts/microservices_prototype/`) are bundled directly in this repository.
+All 25 benchmark input workflows (22 public industrial workflows in `artifacts/benchmarks/crawled_sources/` with upstream provenance in `artifacts/benchmarks/crawled_sources/README.md`, plus 3 author-constructed `.saga` specifications in `artifacts/benchmarks/`), the verified Rodin proof workspace (`models/RodinProject/SagaVerification/`), the ProB LTL formulas and exhaustive verification log (`artifacts/prob/saga_mc_ltl_properties.ltl`, `artifacts/prob/prob_verification_log.txt`), and the Java 17 HTTP microservice prototype (`artifacts/microservices_prototype/`) are bundled directly in this repository.
 
 Run all commands below from the **repository root** using relative paths (JDK 17+ required):
 
