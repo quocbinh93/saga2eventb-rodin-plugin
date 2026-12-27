@@ -121,10 +121,10 @@
         <org.eventb.core.prPred name="p1" org.eventb.core.predicate="partition(SAGA_STATE,{INIT},{PENDING},{COMMITTED},{COMPENSATING},{ABORTED})"/>
         <org.eventb.core.prPred name="p8" org.eventb.core.predicate="¬PENDING=COMPENSATING"/>
         <org.eventb.core.prPred name="p7" org.eventb.core.predicate="¬PENDING=COMMITTED"/>
-        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
         <org.eventb.core.prReas name="r2" org.eventb.core.prRID="org.eventb.core.seqprover.autoRewritesL5:0"/>
         <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
         <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.trueGoal"/>
+        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="INITIALISATION/inv6/INV" org.eventb.core.confidence="1000" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="p1" org.eventb.core.prSets="SAGA_STATE">
         <org.eventb.core.lang name="L"/>
@@ -166,10 +166,10 @@
         <org.eventb.core.prPred name="p13" org.eventb.core.predicate="⊥⇒INITIAL_FUNDS=INITIAL_FUNDS∧INITIAL_STOCK=INITIAL_STOCK"/>
         <org.eventb.core.prPred name="p8" org.eventb.core.predicate="¬PENDING=COMPENSATING"/>
         <org.eventb.core.prPred name="p7" org.eventb.core.predicate="¬PENDING=COMMITTED"/>
-        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
         <org.eventb.core.prReas name="r2" org.eventb.core.prRID="org.eventb.core.seqprover.autoRewritesL5:0"/>
         <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
         <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.trueGoal"/>
+        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="INITIALISATION/inv7/INV" org.eventb.core.confidence="1000" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="">
         <org.eventb.core.lang name="L"/>
@@ -500,9 +500,9 @@
         <org.eventb.core.prPred name="p18" org.eventb.core.predicate="partition(SAGA_STATE,{INIT},{PENDING},{COMMITTED},{COMPENSATING},{ABORTED})"/>
         <org.eventb.core.prPred name="p0" org.eventb.core.predicate="INITIAL_FUNDS − ORDER_PRICE∈ℕ"/>
         <org.eventb.core.prPred name="p26" org.eventb.core.predicate="¬PENDING=COMPENSATING"/>
+        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.eqL2:1"/>
         <org.eventb.core.prReas name="r2" org.eventb.core.prRID="com.clearsy.atelierb.provers.core.externalML:1"/>
         <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
-        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.eqL2:1"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="commit_saga/inv3/INV" org.eventb.core.confidence="1000" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19" org.eventb.core.prSets="SAGA_STATE">
         <org.eventb.core.lang name="L"/>
@@ -567,9 +567,9 @@
         <org.eventb.core.prPred name="p17" org.eventb.core.predicate="INITIAL_FUNDS≤100"/>
         <org.eventb.core.prPred name="p18" org.eventb.core.predicate="partition(SAGA_STATE,{INIT},{PENDING},{COMMITTED},{COMPENSATING},{ABORTED})"/>
         <org.eventb.core.prPred name="p26" org.eventb.core.predicate="¬PENDING=COMPENSATING"/>
+        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.eqL2:1"/>
         <org.eventb.core.prReas name="r2" org.eventb.core.prRID="com.clearsy.atelierb.provers.core.externalML:1"/>
         <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
-        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.eqL2:1"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="commit_saga/inv4/INV" org.eventb.core.confidence="1000" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12,p13,p14,p15,p16,p17,p18" org.eventb.core.prSets="SAGA_STATE">
         <org.eventb.core.lang name="L"/>
@@ -719,13 +719,13 @@
         <org.eventb.core.prPred name="p17" org.eventb.core.predicate="partition(SAGA_STATE,{INIT},{PENDING},{COMMITTED},{COMPENSATING},{ABORTED})"/>
         <org.eventb.core.prPred name="p25" org.eventb.core.predicate="¬PENDING=COMPENSATING"/>
         <org.eventb.core.prPred name="p35" org.eventb.core.predicate="abs_stock=INITIAL_STOCK"/>
-        <org.eventb.core.prReas name="r5" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
-        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.impI"/>
-        <org.eventb.core.prReas name="r6" org.eventb.core.prRID="com.clearsy.atelierb.provers.core.externalML:1"/>
         <org.eventb.core.prReas name="r4" org.eventb.core.prRID="org.eventb.core.seqprover.autoRewritesL5:0"/>
+        <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.eqL2:1"/>
+        <org.eventb.core.prReas name="r6" org.eventb.core.prRID="com.clearsy.atelierb.provers.core.externalML:1"/>
         <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
         <org.eventb.core.prReas name="r2" org.eventb.core.prRID="org.eventb.core.seqprover.conj:0"/>
-        <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.eqL2:1"/>
+        <org.eventb.core.prReas name="r5" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
+        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.impI"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="commit_saga/inv5/INV" org.eventb.core.confidence="1000" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="" org.eventb.core.prSets="SAGA_STATE">
         <org.eventb.core.lang name="L"/>
@@ -842,10 +842,10 @@
         <org.eventb.core.prPred name="p1" org.eventb.core.predicate="partition(SAGA_STATE,{INIT},{PENDING},{COMMITTED},{COMPENSATING},{ABORTED})"/>
         <org.eventb.core.prPred name="p8" org.eventb.core.predicate="¬PENDING=COMPENSATING"/>
         <org.eventb.core.prPred name="p7" org.eventb.core.predicate="¬PENDING=COMMITTED"/>
-        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
         <org.eventb.core.prReas name="r2" org.eventb.core.prRID="org.eventb.core.seqprover.autoRewritesL5:0"/>
         <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
         <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.trueGoal"/>
+        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="commit_saga/inv7/INV" org.eventb.core.confidence="0" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="p1,p2" org.eventb.core.prSets="SAGA_STATE">
         <org.eventb.core.lang name="L"/>
@@ -1111,10 +1111,10 @@
         <org.eventb.core.prPred name="p1" org.eventb.core.predicate="partition(SAGA_STATE,{INIT},{PENDING},{COMMITTED},{COMPENSATING},{ABORTED})"/>
         <org.eventb.core.prPred name="p8" org.eventb.core.predicate="¬PENDING=COMPENSATING"/>
         <org.eventb.core.prPred name="p7" org.eventb.core.predicate="¬PENDING=COMMITTED"/>
-        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
         <org.eventb.core.prReas name="r2" org.eventb.core.prRID="org.eventb.core.seqprover.autoRewritesL5:0"/>
         <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
         <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.trueGoal"/>
+        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="abort_saga/inv6/INV" org.eventb.core.confidence="1000" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="" org.eventb.core.prSets="SAGA_STATE">
         <org.eventb.core.lang name="L"/>
@@ -1550,12 +1550,12 @@
         </org.eventb.core.prPred>
         <org.eventb.core.prPred name="p24" org.eventb.core.predicate="abs_stock=INITIAL_STOCK"/>
         <org.eventb.core.prPred name="p16" org.eventb.core.predicate="abs_status∈{INIT,PENDING}⇒⊥"/>
-        <org.eventb.core.prReas name="r2" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
         <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.autoRewritesL5:0"/>
-        <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
-        <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.conj:0"/>
         <org.eventb.core.prReas name="r4" org.eventb.core.prRID="org.eventb.core.seqprover.eqL2:1"/>
         <org.eventb.core.prReas name="r5" org.eventb.core.prRID="org.eventb.core.seqprover.falseHyp"/>
+        <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
+        <org.eventb.core.prReas name="r2" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
+        <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.conj:0"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="start_saga/inv5/INV" org.eventb.core.confidence="1000" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="p1" org.eventb.core.prSets="SAGA_STATE">
         <org.eventb.core.lang name="L"/>
@@ -1601,10 +1601,10 @@
         <org.eventb.core.prPred name="p1" org.eventb.core.predicate="partition(SAGA_STATE,{INIT},{PENDING},{COMMITTED},{COMPENSATING},{ABORTED})"/>
         <org.eventb.core.prPred name="p8" org.eventb.core.predicate="¬PENDING=COMPENSATING"/>
         <org.eventb.core.prPred name="p7" org.eventb.core.predicate="¬PENDING=COMMITTED"/>
-        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
         <org.eventb.core.prReas name="r2" org.eventb.core.prRID="org.eventb.core.seqprover.autoRewritesL5:0"/>
         <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
         <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.trueGoal"/>
+        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="start_saga/inv6/INV" org.eventb.core.confidence="1000" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="p1" org.eventb.core.prSets="SAGA_STATE">
         <org.eventb.core.lang name="L"/>
@@ -1648,10 +1648,10 @@
         <org.eventb.core.prPred name="p1" org.eventb.core.predicate="partition(SAGA_STATE,{INIT},{PENDING},{COMMITTED},{COMPENSATING},{ABORTED})"/>
         <org.eventb.core.prPred name="p8" org.eventb.core.predicate="¬PENDING=COMPENSATING"/>
         <org.eventb.core.prPred name="p7" org.eventb.core.predicate="¬PENDING=COMMITTED"/>
-        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
         <org.eventb.core.prReas name="r2" org.eventb.core.prRID="org.eventb.core.seqprover.autoRewritesL5:0"/>
         <org.eventb.core.prReas name="r0" org.eventb.core.prRID="org.eventb.core.seqprover.partitionRewrites"/>
         <org.eventb.core.prReas name="r3" org.eventb.core.prRID="org.eventb.core.seqprover.trueGoal"/>
+        <org.eventb.core.prReas name="r1" org.eventb.core.prRID="org.eventb.core.seqprover.genMPL4"/>
     </org.eventb.core.prProof>
     <org.eventb.core.prProof name="commit_saga/inv1/INV" org.eventb.core.confidence="1000" org.eventb.core.prFresh="" org.eventb.core.prGoal="p0" org.eventb.core.prHyps="" org.eventb.core.prSets="SAGA_STATE">
         <org.eventb.core.lang name="L"/>

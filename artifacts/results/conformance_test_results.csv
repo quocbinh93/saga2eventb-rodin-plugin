@@ -15,4 +15,4 @@ TC_N05,T-,"Reject rollback/compensation after Pivot T3 (M5)",true,"OK (0 oracle 
 TC_N06,T-,"Reject concurrent bg_lock while sem_lock active (M4)",true,"OK (0 oracle violations)"
 TC_N07,T-,"Reject retry_shipping exceeding MAX_RETRIES",true,"OK (0 oracle violations)"
 TC_N08,T-,"Reject start_saga on terminal COMMITTED state",true,"OK (0 oracle violations)"
-TC_STRESS,STRESS,"200 randomized concurrent Saga lifecycles (commit/abort/retry/dup/bg)",true,"runs=200;transitions=939;violations=0;time_ms=1108.37"
+TC_STRESS,STRESS,"200 randomized concurrent Saga lifecycles (commit/abort/retry/dup/bg)",true,"runs=200;transitions=939;violations=0;time_ms=604.09"
