@@ -23,7 +23,7 @@ public class SagaImportWizard extends Wizard implements INewWizard {
     private SagaSpecEditorPage editorPage;
 
     public SagaImportWizard() {
-        setWindowTitle("Saga2Event-B — Import Crawled Saga & Verify in Rodin");
+        setWindowTitle("Saga2Event-B — Import Saga Workflow and Verify in Rodin");
         setNeedsProgressMonitor(true);
     }
 

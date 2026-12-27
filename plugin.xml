@@ -11,10 +11,10 @@
             category="org.saga2eventb.rodin.category"
             class="org.saga2eventb.rodin.ui.SagaImportWizard"
             id="org.saga2eventb.rodin.wizard.importSaga"
-            name="Saga Case Study to Event-B Project"
+            name="Saga Workflow to Event-B Project"
             project="true">
          <description>
-            Import any crawled Saga workflow (Seata JSON, Orkes Conductor JSON, AWS ASL YAML, Camunda BPMN, Java DSL, or .saga), normalize to Event-B (.buc/.bum), and automatically verify POs in Rodin.
+            Import any Saga workflow (Seata JSON, Orkes Conductor, AWS ASL, Camunda BPMN, DTM, SonataFlow, LRA, Java/Go/TS DSL, or .saga), normalize to Event-B (.buc/.bum), and automatically verify POs in Rodin.
          </description>
       </wizard>
    </extension>
@@ -23,7 +23,7 @@
    <extension point="org.eclipse.ui.commands">
       <command
             id="org.saga2eventb.rodin.commands.openWizard"
-            name="Import &amp; Verify Saga Case Study...">
+            name="Import and Verify Saga Workflow...">
       </command>
    </extension>
 
@@ -43,7 +43,7 @@
                label="Saga2Event-B">
             <command
                   commandId="org.saga2eventb.rodin.commands.openWizard"
-                  label="Import Crawled Saga &amp; Verify in Rodin..."
+                  label="Import Saga Workflow and Verify in Rodin..."
                   style="push">
             </command>
          </menu>

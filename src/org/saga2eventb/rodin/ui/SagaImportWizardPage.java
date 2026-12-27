@@ -31,8 +31,8 @@ public class SagaImportWizardPage extends WizardPage {
 
     public SagaImportWizardPage() {
         super("sagaImportPage");
-        setTitle("Step 1: Import & Normalize Crawled Saga Case Study");
-        setDescription("Select any crawled Saga workflow (Seata JSON, Orkes Conductor JSON, AWS ASL YAML, Camunda BPMN, Eventuate/Temporal Java, or .saga).");
+        setTitle("Step 1: Import and Normalize Saga Workflow");
+        setDescription("Select any Saga workflow (Seata JSON, Orkes Conductor, AWS ASL, Camunda BPMN, DTM, SonataFlow, LRA, Eventuate/Temporal, or .saga).");
     }
 
     @Override
@@ -45,7 +45,7 @@ public class SagaImportWizardPage extends WizardPage {
 
         filePathText = new Text(container, SWT.BORDER);
         filePathText.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        filePathText.setMessage("Browse a crawled .json / .yaml / .bpmn / .java / .saga file...");
+        filePathText.setMessage("Browse a .json / .yaml / .bpmn / .java / .go / .ts / .saga file...");
 
         Button browseBtn = new Button(container, SWT.PUSH);
         browseBtn.setText("Browse...");
@@ -53,14 +53,14 @@ public class SagaImportWizardPage extends WizardPage {
             @Override
             public void widgetSelected(SelectionEvent e) {
                 FileDialog dlg = new FileDialog(getShell(), SWT.OPEN);
-                dlg.setText("Select Crawled Saga Case Study");
+                dlg.setText("Select Saga Workflow File");
                 dlg.setFilterExtensions(new String[] {
-                        "*.saga;*.json;*.yaml;*.yml;*.bpmn;*.xml;*.java",
+                        "*.saga;*.json;*.yaml;*.yml;*.bpmn;*.xml;*.java;*.go;*.ts",
                         "*.saga",
                         "*.json",
                         "*.yaml;*.yml",
                         "*.bpmn;*.xml",
-                        "*.java",
+                        "*.java;*.go;*.ts",
                         "*.*"
                 });
                 String chosen = dlg.open();
@@ -104,7 +104,7 @@ public class SagaImportWizardPage extends WizardPage {
         });
 
         Label rawLbl = new Label(container, SWT.NONE);
-        rawLbl.setText("Raw Crawled Workflow (editable / pasteable):");
+        rawLbl.setText("Source Saga Workflow (editable / pasteable):");
         rawLbl.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 3, 1));
 
         rawPreviewText = new Text(container, SWT.BORDER | SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL);
@@ -113,7 +113,7 @@ public class SagaImportWizardPage extends WizardPage {
         rawPreviewText.setLayoutData(rawGd);
 
         Label logLbl = new Label(container, SWT.NONE);
-        logLbl.setText("Normalization & Extracted Activities:");
+        logLbl.setText("Normalization and Extracted Activities:");
         logLbl.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 3, 1));
 
         extractionLogText = new Text(container, SWT.BORDER | SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL);

@@ -29,7 +29,7 @@ public class SagaSpecEditorPage extends WizardPage {
 
     public SagaSpecEditorPage() {
         super("sagaSpecEditorPage");
-        setTitle("Step 2: Review Standard .saga Spec & Target Rodin Project");
+        setTitle("Step 2: Review Normalized .saga Specification and Target Rodin Project");
         setDescription("Customize service/event names, Pivot step, or bounds, then click Finish to generate native .buc/.bum models and run Rodin's Auto-Prover.");
     }
 
@@ -65,14 +65,14 @@ public class SagaSpecEditorPage extends WizardPage {
         specLbl.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
 
         Button validateBtn = new Button(container, SWT.PUSH);
-        validateBtn.setText("Validate & Format");
+        validateBtn.setText("Validate / Format");
         validateBtn.addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(SelectionEvent e) {
                 try {
                     SagaSpec parsed = SagaSpec.parse(specEditorText.getText());
                     specEditorText.setText(parsed.toCanonicalText());
-                    validationLabel.setText("Valid: " + parsed.sagaTitle + " (PREFIX=" + parsed.prefix + ", 4 steps OK)");
+                    validationLabel.setText("Valid: " + parsed.sagaTitle + " (PREFIX=" + parsed.prefix + ", " + parsed.steps.size() + " steps OK)");
                     setErrorMessage(null);
                     setPageComplete(true);
                 } catch (Exception ex) {
