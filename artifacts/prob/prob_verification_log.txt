@@ -1,72 +1,54 @@
-========================================================================
-ProB Exhaustive Model Checking & LTL Verification Log
-========================================================================
-Environment   : Rodin Platform 3.10 (JDK 21) + ProB Plugin (No Symmetry Reduction)
-Rodin Project : models/RodinProject/SagaVerification/
-Target Machine: Saga_MC (refines Saga_AsyncMessaging, sees Saga_Context_MC)
-Constants     : INITIAL_FUNDS=100, INITIAL_STOCK=10, ORDER_PRICE=30, ORDER_QTY=2,
-                MAX_RETRIES=2, MAX_BG_TX=2, MAX_DUP_MSGS=2
+# ProB Exhaustive Model Checking & LTL Verification Log
+# Model: SagaVerification / Saga_MC (6-step single-service E-Commerce Saga, M3 + Saga_Context_MC)
+# Rodin / ProB: Rodin 3.10.0 + ProB for Rodin (de.prob.core 9.6.3 / ProB CLI 1.16.2-beta)
+# Parameters: INITIAL_FUNDS=100, INITIAL_STOCK=10, ORDER_PRICE=30, ORDER_QTY=2, MAX_RETRIES=2, MAX_BG_TX=2, MAX_DUP_MSGS=2
 
-------------------------------------------------------------------------
-1. Explicit-State Model Checking Output
-------------------------------------------------------------------------
 Model Checking finished
   No errors found
 Model Checking finished, all states visited.
 
-===================================================
-Coverage statistics:
-  Total Number of States:135
-  Total Number of Transitions:169
-Node Statistics:
+  ===================================================
+  Coverage statistics:
+  Total Number of States:189
+  Total Number of Transitions:259
+  Node Statistics:
   invariant_violated:0
   invariant_not_checked:0
   open:0
   deadlocked:13
-  live:122
-  total:135
-Operations Statistics:
+  live:176
+  total:189
+  Operations Statistics:
   SETUP_CONSTANTS:1
   INITIALISATION:1
   start_saga:3
   T1_create_order:3
-  T2_process_payment:3
-  T3_reserve_inventory_pivot:9
-  T4_ship_order_commit:27
-  retry_shipping:18
   fail_at_order:3
+  T2_process_payment:3
   fail_at_payment:3
+  duplicate_payment_delivery:6
+  T3_reserve_inventory_pivot:9
   fail_at_inventory:9
   C2_refund_payment:9
-  C1_cancel_order:12
-  duplicate_payment_delivery:6
+  retry_capture:18
   duplicate_compensation_delivery:6
+  C1_cancel_order:12
+  T4_capture_payment:27
   bg_saga_acquire_lock:28
+  T5_ship_order:27
+  retry_shipping:18
   bg_saga_release_lock:28
-Uncovered Operations:
-  (none — 17/17 operations covered, 100.0%)
+  T6_finalize_inventory_commit:27
+  retry_finalize_inventory:18
+  Uncovered Operations:
 
-Terminal Deadlock Breakdown (13/13 valid terminal states):
-  - 9 COMMITTED terminal states (status = COMMITTED, concurrent_tx_count = MAX_BG_TX)
-  - 4 ABORTED terminal states   (status = ABORTED,   concurrent_tx_count = MAX_BG_TX)
-  - 0 unexpected/premature deadlocks
-
-------------------------------------------------------------------------
-2. LTL Temporal Model Checking Results (from INITIALISATION states)
-------------------------------------------------------------------------
-[PASS] P1 (No Premature Deadlock)
-  Formula : G (deadlock => {status : {COMMITTED, ABORTED}})
-  Verdict : Verified (True) — No counterexample found; all states visited.
-
-[PASS] P2 (Eventual Termination)
-  Formula : F {status : {COMMITTED, ABORTED}}
-  Verdict : Verified (True) — No counterexample found; all states visited.
-
-[PASS] P3 (Full Compensation Recovery)
-  Formula : G ({status = COMPENSATING} => F {status = ABORTED & user_balance = INITIAL_FUNDS & stock_available = INITIAL_STOCK})
-  Verdict : Verified (True) — No counterexample found; all states visited.
-
-[PASS] P4 (Pivot Irreversibility and Eventual Commitment)
-  Formula : G ({step = 3} => (G {status /= ABORTED & status /= COMPENSATING} & F {status = COMMITTED}))
-  Verdict : Verified (True) — No counterexample found; all states visited.
-========================================================================
+  ===================================================
+  LTL Model Checking Results (No Symmetry Reduction, all 189 states visited):
+  P1: G (deadlock => {status : {COMMITTED, ABORTED}})
+      -> No counterexample has been found, all states have been visited. (VERIFIED)
+  P2: F {status : {COMMITTED, ABORTED}}
+      -> No counterexample has been found, all states have been visited. (VERIFIED)
+  P3: G ({status = COMPENSATING} => F {status = ABORTED & user_balance = INITIAL_FUNDS & stock_available = INITIAL_STOCK})
+      -> No counterexample has been found, all states have been visited. (VERIFIED)
+  P4: G ({step = 3} => (G {status /= ABORTED & status /= COMPENSATING} & F {status = COMMITTED}))
+      -> No counterexample has been found, all states have been visited. (VERIFIED)

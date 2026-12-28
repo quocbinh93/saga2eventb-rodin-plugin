@@ -124,7 +124,7 @@ public final class ExtendedV12ExperimentRunner {
             record Topology(String name, int n, int k, int p, int m, boolean timeout, boolean parallel) {}
             List<Topology> topologies = List.of(
                 new Topology("Apache Seata (Inventory-Balance)", 3, 1, 2, 1, false, false),
-                new Topology("E-Commerce Order Saga",            4, 2, 3, 1, false, false),
+                new Topology("E-Commerce Order Saga (6-Step)",   6, 2, 3, 3, false, false),
                 new Topology("Orkes Conductor Cab Booking",      5, 3, 4, 1, true,  true),
                 new Topology("Extended Multi-Service Saga",      8, 6, 7, 1, true,  true)
             );
@@ -181,7 +181,7 @@ public final class ExtendedV12ExperimentRunner {
         }));
 
         // TC_P10 (T+): Concurrent two-branch Parallel Fork-Join over HTTP threads -> COMMITTED
-        out.add(runCase("TC_P10", "T+", "Concurrent 2-branch Parallel Fork-Join -> T1..T4 commit", 7, () -> {
+        out.add(runCase("TC_P10", "T+", "Concurrent 2-branch Parallel Fork-Join -> T1..T6 commit", 9, () -> {
             SagaOrchestrator o = freshExtended(cluster, cfg, "p10-" + cfg.mode.id, false, true);
             List<String> errs = new ArrayList<>();
             errs.addAll(ORACLE.verifyTransition("start_saga", o.startSaga(), true));
@@ -199,7 +199,9 @@ public final class ExtendedV12ExperimentRunner {
             errs.addAll(ORACLE.verifyTransition("T1_create_order", o.t1CreateOrder(), true));
             errs.addAll(ORACLE.verifyTransition("T2_process_payment", o.t2ProcessPayment(), true));
             errs.addAll(ORACLE.verifyTransition("T3_reserve_inventory_pivot", o.t3ReserveInventoryPivot(), true));
-            errs.addAll(ORACLE.verifyTransition("T4_ship_order_commit", o.t4ShipOrderCommit(), true));
+            errs.addAll(ORACLE.verifyTransition("T4_capture_payment", o.t4CapturePayment(), true));
+            errs.addAll(ORACLE.verifyTransition("T5_ship_order", o.t5ShipOrder(), true));
+            errs.addAll(ORACLE.verifyTransition("T6_finalize_inventory_commit", o.t6FinalizeInventoryCommit(), true));
             if (o.observeState().status != SagaState.Status.COMMITTED) {
                 errs.add("Expected COMMITTED after parallel fork-join");
             }

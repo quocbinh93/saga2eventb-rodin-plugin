@@ -187,6 +187,7 @@ public final class EventBGenerator {
                 .append("  @inv_m1_14 is_comp = TRUE ⇒ step ∈ 1‥").append(k).append('\n');
 
         int invIdx = 15;
+        boolean separateCapture = (s.retriableCount() >= 2);
         for (int j = 0; j <= n; j++) {
             sb.append("  @inv_m1_").append(invIdx++).append(" step = ").append(j).append(" ⇒ ");
             if (j < a) {
@@ -198,6 +199,12 @@ public final class EventBGenerator {
                         .append(" ∧ held_funds = ").append(c1)
                         .append(" ∧ paid_funds = 0 ∧ stock_available = ").append(r2)
                         .append(" ∧ stock_reserved = 0 ∧ stock_sold = 0\n");
+            } else if (separateCapture && j == piv) {
+                sb.append("user_balance = ").append(r1).append(" − ").append(c1)
+                        .append(" ∧ held_funds = ").append(c1)
+                        .append(" ∧ paid_funds = 0 ∧ stock_available = ").append(r2).append(" − ").append(c2)
+                        .append(" ∧ stock_reserved = ").append(c2)
+                        .append(" ∧ stock_sold = 0\n");
             } else if (j < n) {
                 sb.append("user_balance = ").append(r1).append(" − ").append(c1)
                         .append(" ∧ held_funds = 0 ∧ paid_funds = ").append(c1)
@@ -613,6 +620,7 @@ public final class EventBGenerator {
             sb.append("    @grd_msg pay_req_in_queue = TRUE\n")
                     .append("    @grd_idem pay_processed = FALSE\n");
         }
+        boolean separateCapture = (s.retriableCount() >= 2);
         sb.append("  then\n");
         if (j == a) {
             sb.append("    @act1 user_balance ≔ user_balance − ").append(c1).append('\n')
@@ -623,11 +631,21 @@ public final class EventBGenerator {
                         .append("    @act5 pay_processed ≔ TRUE\n");
             }
         } else if (j == piv) {
+            if (separateCapture) {
+                sb.append("    @act1 stock_available ≔ stock_available − ").append(c2).append('\n')
+                        .append("    @act2 stock_reserved ≔ ").append(c2).append('\n')
+                        .append("    @act3 step ≔ ").append(j).append('\n');
+            } else {
+                sb.append("    @act1 held_funds ≔ 0\n")
+                        .append("    @act2 paid_funds ≔ ").append(c1).append('\n')
+                        .append("    @act3 stock_available ≔ stock_available − ").append(c2).append('\n')
+                        .append("    @act4 stock_reserved ≔ ").append(c2).append('\n')
+                        .append("    @act5 step ≔ ").append(j).append('\n');
+            }
+        } else if (separateCapture && j == piv + 1) {
             sb.append("    @act1 held_funds ≔ 0\n")
                     .append("    @act2 paid_funds ≔ ").append(c1).append('\n')
-                    .append("    @act3 stock_available ≔ stock_available − ").append(c2).append('\n')
-                    .append("    @act4 stock_reserved ≔ ").append(c2).append('\n')
-                    .append("    @act5 step ≔ ").append(j).append('\n');
+                    .append("    @act3 step ≔ ").append(j).append('\n');
         } else if (j == n) {
             sb.append("    @act_abs1 abs_status ≔ COMMITTED\n")
                     .append("    @act_abs2 abs_balance ≔ ").append(r1).append(" − ").append(c1).append('\n')

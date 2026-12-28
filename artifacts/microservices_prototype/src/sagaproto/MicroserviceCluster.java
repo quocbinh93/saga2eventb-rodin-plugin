@@ -16,13 +16,17 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 4 independent localhost HTTP Microservices (Database-per-Service pattern):
- *   1. OrderService     — T1_create_order / C1_cancel_order (Compensatable)
- *   2. PaymentService   — T2_process_payment / C2_refund_payment (Compensatable + Idempotency store)
- *   3. InventoryService — T3_reserve_inventory_pivot / commit (Pivot)
- *   4. ShippingService  — T4_ship_order_commit / retry_shipping (Retriable)
+ * 4 independent localhost HTTP Microservices (Database-per-Service pattern)
+ * implementing the 6-step single-service E-Commerce Saga:
+ *   1. OrderService     — T1_create_order / C1_cancel_order + Resource-Keyed Semantic Lock
+ *   2. PaymentService   — T2_process_payment (hold) / C2_refund_payment / T4_capture_payment (idempotent)
+ *   3. InventoryService — T3_reserve_inventory_pivot / T6_finalize_inventory_commit (idempotent)
+ *   4. ShippingService  — T5_ship_order / retry_shipping (idempotent)
  *
- * Supports concurrent multi-saga execution keyed by sagaId on the same 4 running HTTP servers.
+ * Supports BOTH:
+ *   - Isolated per-saga rows (keyed by sagaId, default when accountId/productId omitted)
+ *   - Shared multi-saga resource rows (keyed by shared accountId & productId) with
+ *     real atomic resource-keyed Semantic Locks (/lock/acquire?resourceKey=...&owner=...).
  */
 public final class MicroserviceCluster implements AutoCloseable {
 
@@ -32,6 +36,7 @@ public final class MicroserviceCluster implements AutoCloseable {
         public int paidFunds;
         public final Set<String> processedPayKeys = ConcurrentHashMap.newKeySet();
         public final Set<String> processedRefundKeys = ConcurrentHashMap.newKeySet();
+        public final Set<String> processedCaptureKeys = ConcurrentHashMap.newKeySet();
         public int dupIgnored;
 
         public PaymentRow(int initialFunds) {
@@ -43,6 +48,7 @@ public final class MicroserviceCluster implements AutoCloseable {
         public int stockAvailable;
         public int stockReserved;
         public int stockSold;
+        public final Set<String> processedCommitKeys = ConcurrentHashMap.newKeySet();
 
         public InventoryRow(int initialStock) {
             this.stockAvailable = initialStock;
@@ -55,12 +61,20 @@ public final class MicroserviceCluster implements AutoCloseable {
     private final HttpServer shippingServer;
     private final ExecutorService executor;
 
-    // Database-per-service isolated local stores keyed by sagaId
+    // Database-per-service local stores (keyed by accountId / productId / sagaId)
     private final Map<String, String> orderDb = new ConcurrentHashMap<>();
     private final Map<String, PaymentRow> paymentDb = new ConcurrentHashMap<>();
     private final Map<String, InventoryRow> inventoryDb = new ConcurrentHashMap<>();
+    private final Set<String> processedShipKeys = ConcurrentHashMap.newKeySet();
+
+    // Fault-injection transient failure counters per sagaId
+    private final Map<String, AtomicInteger> reserveFailuresBySaga = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> captureFailuresBySaga = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> shipFailuresBySaga = new ConcurrentHashMap<>();
-    private final Map<String, Boolean> semanticLockDb = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> invCommitFailuresBySaga = new ConcurrentHashMap<>();
+
+    // Real atomic resource-keyed Semantic Lock table: resourceKey -> owner sagaId
+    private final ConcurrentHashMap<String, String> resourceLocks = new ConcurrentHashMap<>();
 
     private volatile int defaultInitialFunds;
     private volatile int defaultInitialStock;
@@ -101,20 +115,41 @@ public final class MicroserviceCluster implements AutoCloseable {
         orderDb.remove(sagaId);
         paymentDb.put(sagaId, new PaymentRow(funds));
         inventoryDb.put(sagaId, new InventoryRow(stock));
+        reserveFailuresBySaga.put(sagaId, new AtomicInteger(0));
+        captureFailuresBySaga.put(sagaId, new AtomicInteger(0));
         shipFailuresBySaga.put(sagaId, new AtomicInteger(0));
-        semanticLockDb.put(sagaId, Boolean.FALSE);
+        invCommitFailuresBySaga.put(sagaId, new AtomicInteger(0));
+        resourceLocks.remove(sagaId);
+    }
+
+    public void initSharedResources(String accountId, int funds, String productId, int stock) {
+        paymentDb.put(accountId, new PaymentRow(funds));
+        inventoryDb.put(productId, new InventoryRow(stock));
+        resourceLocks.remove(accountId + ":" + productId);
+    }
+
+    public void setTransientReserveFailures(String sagaId, int count) {
+        reserveFailuresBySaga.computeIfAbsent(sagaId, k -> new AtomicInteger(0)).set(count);
+    }
+
+    public void setTransientCaptureFailures(String sagaId, int count) {
+        captureFailuresBySaga.computeIfAbsent(sagaId, k -> new AtomicInteger(0)).set(count);
     }
 
     public void setTransientShipFailures(String sagaId, int count) {
         shipFailuresBySaga.computeIfAbsent(sagaId, k -> new AtomicInteger(0)).set(count);
     }
 
-    public PaymentRow paymentRow(String sagaId) {
-        return paymentDb.computeIfAbsent(sagaId, k -> new PaymentRow(defaultInitialFunds));
+    public void setTransientInvCommitFailures(String sagaId, int count) {
+        invCommitFailuresBySaga.computeIfAbsent(sagaId, k -> new AtomicInteger(0)).set(count);
     }
 
-    public InventoryRow inventoryRow(String sagaId) {
-        return inventoryDb.computeIfAbsent(sagaId, k -> new InventoryRow(defaultInitialStock));
+    public PaymentRow paymentRow(String accountOrSagaId) {
+        return paymentDb.computeIfAbsent(accountOrSagaId, k -> new PaymentRow(defaultInitialFunds));
+    }
+
+    public InventoryRow inventoryRow(String productOrSagaId) {
+        return inventoryDb.computeIfAbsent(productOrSagaId, k -> new InventoryRow(defaultInitialStock));
     }
 
     private void registerOrderEndpoints() {
@@ -130,20 +165,27 @@ public final class MicroserviceCluster implements AutoCloseable {
             orderDb.put(sagaId, "CANCELLED");
             send(ex, 200, "ORDER_CANCELLED");
         });
-        // Semantic Lock endpoint hosted by Coordinator/Order service for realistic HTTP lock overhead
+        // Real atomic resource-keyed Semantic Lock endpoint
         orderServer.createContext("/lock/acquire", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
-            semanticLockDb.put(sagaId, Boolean.TRUE);
-            send(ex, 200, "LOCK_ACQUIRED");
+            String resourceKey = q.getOrDefault("resourceKey", sagaId);
+            String owner = q.getOrDefault("owner", sagaId);
+            String existing = resourceLocks.putIfAbsent(resourceKey, owner);
+            if (existing == null || existing.equals(owner)) {
+                send(ex, 200, "LOCK_ACQUIRED");
+            } else {
+                send(ex, 423, "LOCK_HELD_BY_" + existing);
+            }
         });
         orderServer.createContext("/lock/release", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
-            semanticLockDb.put(sagaId, Boolean.FALSE);
+            String resourceKey = q.getOrDefault("resourceKey", sagaId);
+            String owner = q.getOrDefault("owner", sagaId);
+            resourceLocks.remove(resourceKey, owner);
             send(ex, 200, "LOCK_RELEASED");
         });
-        // v1.2.0 Parallel Fork-Join branch & generalized N-step activity endpoint
         orderServer.createContext("/order/par-branch", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
@@ -161,14 +203,24 @@ public final class MicroserviceCluster implements AutoCloseable {
     }
 
     private void registerPaymentEndpoints() {
+        paymentServer.createContext("/payment/balance", ex -> {
+            Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
+            String accountId = q.getOrDefault("accountId", q.getOrDefault("sagaId", "default"));
+            PaymentRow row = paymentRow(accountId);
+            synchronized (row) {
+                send(ex, 200, String.valueOf(row.userBalance));
+            }
+        });
+
         paymentServer.createContext("/payment/charge", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
+            String accountId = q.getOrDefault("accountId", sagaId);
             String key = q.getOrDefault("idemKey", "pay-" + sagaId);
             int amount = Integer.parseInt(q.getOrDefault("amount", "30"));
             boolean checkIdem = Boolean.parseBoolean(q.getOrDefault("idempotent", "true"));
 
-            PaymentRow row = paymentRow(sagaId);
+            PaymentRow row = paymentRow(accountId);
             synchronized (row) {
                 if (checkIdem && row.processedPayKeys.contains(key)) {
                     row.dupIgnored++;
@@ -187,11 +239,27 @@ public final class MicroserviceCluster implements AutoCloseable {
         paymentServer.createContext("/payment/capture", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
+            String accountId = q.getOrDefault("accountId", sagaId);
+            String key = q.getOrDefault("idemKey", "capture-" + sagaId);
             int amount = Integer.parseInt(q.getOrDefault("amount", "30"));
-            PaymentRow row = paymentRow(sagaId);
+            boolean checkIdem = Boolean.parseBoolean(q.getOrDefault("idempotent", "true"));
+
+            AtomicInteger rem = captureFailuresBySaga.computeIfAbsent(sagaId, k -> new AtomicInteger(0));
+            if (rem.getAndUpdate(v -> v > 0 ? v - 1 : 0) > 0) {
+                send(ex, 503, "CAPTURE_TRANSIENT_FAILURE");
+                return;
+            }
+            PaymentRow row = paymentRow(accountId);
             synchronized (row) {
+                if (checkIdem && row.processedCaptureKeys.contains(key)) {
+                    send(ex, 200, "CAPTURE_DUPLICATE_IGNORED");
+                    return;
+                }
                 row.heldFunds -= amount;
                 row.paidFunds += amount;
+                if (checkIdem) {
+                    row.processedCaptureKeys.add(key);
+                }
                 send(ex, 200, "PAYMENT_CAPTURED");
             }
         });
@@ -199,18 +267,19 @@ public final class MicroserviceCluster implements AutoCloseable {
         paymentServer.createContext("/payment/refund", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
+            String accountId = q.getOrDefault("accountId", sagaId);
             String key = q.getOrDefault("idemKey", "refund-" + sagaId);
             int amount = Integer.parseInt(q.getOrDefault("amount", "30"));
             boolean checkIdem = Boolean.parseBoolean(q.getOrDefault("idempotent", "true"));
 
-            PaymentRow row = paymentRow(sagaId);
+            PaymentRow row = paymentRow(accountId);
             synchronized (row) {
                 if (checkIdem && row.processedRefundKeys.contains(key)) {
                     row.dupIgnored++;
                     send(ex, 200, "DUPLICATE_IGNORED");
                     return;
                 }
-                int refundAmt = checkIdem ? row.heldFunds : amount;
+                int refundAmt = checkIdem ? Math.min(amount, row.heldFunds) : amount;
                 row.userBalance += refundAmt;
                 row.heldFunds = Math.max(0, row.heldFunds - refundAmt);
                 if (checkIdem) {
@@ -222,11 +291,27 @@ public final class MicroserviceCluster implements AutoCloseable {
     }
 
     private void registerInventoryEndpoints() {
+        inventoryServer.createContext("/inventory/stock", ex -> {
+            Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
+            String productId = q.getOrDefault("productId", q.getOrDefault("sagaId", "default"));
+            InventoryRow row = inventoryRow(productId);
+            synchronized (row) {
+                send(ex, 200, String.valueOf(row.stockAvailable));
+            }
+        });
+
         inventoryServer.createContext("/inventory/reserve", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
+            String productId = q.getOrDefault("productId", sagaId);
             int qty = Integer.parseInt(q.getOrDefault("qty", "2"));
-            InventoryRow row = inventoryRow(sagaId);
+
+            AtomicInteger rem = reserveFailuresBySaga.computeIfAbsent(sagaId, k -> new AtomicInteger(0));
+            if (rem.getAndUpdate(v -> v > 0 ? v - 1 : 0) > 0) {
+                send(ex, 503, "INVENTORY_RESERVE_UNAVAILABLE");
+                return;
+            }
+            InventoryRow row = inventoryRow(productId);
             synchronized (row) {
                 row.stockAvailable -= qty;
                 row.stockReserved += qty;
@@ -237,20 +322,36 @@ public final class MicroserviceCluster implements AutoCloseable {
         inventoryServer.createContext("/inventory/commit", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
+            String productId = q.getOrDefault("productId", sagaId);
+            String key = q.getOrDefault("idemKey", "invcommit-" + sagaId);
             int qty = Integer.parseInt(q.getOrDefault("qty", "2"));
-            InventoryRow row = inventoryRow(sagaId);
+            boolean checkIdem = Boolean.parseBoolean(q.getOrDefault("idempotent", "true"));
+
+            AtomicInteger rem = invCommitFailuresBySaga.computeIfAbsent(sagaId, k -> new AtomicInteger(0));
+            if (rem.getAndUpdate(v -> v > 0 ? v - 1 : 0) > 0) {
+                send(ex, 503, "INVENTORY_COMMIT_TRANSIENT_FAILURE");
+                return;
+            }
+            InventoryRow row = inventoryRow(productId);
             synchronized (row) {
+                if (checkIdem && row.processedCommitKeys.contains(key)) {
+                    send(ex, 200, "COMMIT_DUPLICATE_IGNORED");
+                    return;
+                }
                 row.stockReserved -= qty;
                 row.stockSold += qty;
+                if (checkIdem) {
+                    row.processedCommitKeys.add(key);
+                }
                 send(ex, 200, "STOCK_SOLD");
             }
         });
 
         inventoryServer.createContext("/inventory/bg-update", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
-            String sagaId = q.getOrDefault("sagaId", "default");
+            String productId = q.getOrDefault("productId", q.getOrDefault("sagaId", "default"));
             int delta = Integer.parseInt(q.getOrDefault("delta", "0"));
-            InventoryRow row = inventoryRow(sagaId);
+            InventoryRow row = inventoryRow(productId);
             synchronized (row) {
                 row.stockAvailable += delta;
                 send(ex, 200, "BG_UPDATED");
@@ -262,9 +363,16 @@ public final class MicroserviceCluster implements AutoCloseable {
         shippingServer.createContext("/shipping/ship", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
+            String key = q.getOrDefault("idemKey", "ship-" + sagaId);
+            boolean checkIdem = Boolean.parseBoolean(q.getOrDefault("idempotent", "true"));
+
             AtomicInteger rem = shipFailuresBySaga.computeIfAbsent(sagaId, k -> new AtomicInteger(0));
             if (rem.getAndUpdate(v -> v > 0 ? v - 1 : 0) > 0) {
                 send(ex, 503, "SHIPPING_TRANSIENT_FAILURE");
+                return;
+            }
+            if (checkIdem && !processedShipKeys.add(key)) {
+                send(ex, 200, "SHIP_DUPLICATE_IGNORED");
                 return;
             }
             send(ex, 200, "SHIPPED");

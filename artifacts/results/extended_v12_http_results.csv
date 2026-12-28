@@ -1,6 +1,6 @@
 suite,id,category,description,transitions,passed_or_killed,details
 CONFORMANCE_V12,TC_P09,T+,"Discrete timeout at step 2 -> C2_refund -> C1_cancel",9,true,"OK"
-CONFORMANCE_V12,TC_P10,T+,"Concurrent 2-branch Parallel Fork-Join -> T1..T4 commit",7,true,"OK"
+CONFORMANCE_V12,TC_P10,T+,"Concurrent 2-branch Parallel Fork-Join -> T1..T6 commit",9,true,"OK"
 CONFORMANCE_V12,TC_P11,T+,"Parallel Fork-Join + Timeout + DupComp -> ABORTED reset",12,true,"OK"
 CONFORMANCE_V12,TC_N09,T-,"Reject premature timeout_trigger before MAX_TIMEOUT",1,true,"OK"
 CONFORMANCE_V12,TC_N10,T-,"Reject tick_clock exceeding MAX_TIMEOUT bound",1,true,"OK"

@@ -1,0 +1,9 @@
+concurrency,mode,trials,sagas_total,expected_max_commits,actual_commits,aborted_sagas,oversell_commits,conservation_violations,anomaly_trials,mean_ms,p95_ms,throughput_tx_per_s
+2,Unprotected,5,100,50,50,50,0,0,0/5,1.315,2.450,1486.78
+2,ResourceLock,5,100,50,50,50,0,0,0/5,2.841,5.059,693.77
+4,Unprotected,5,100,50,60,40,10,5,5/5,1.375,2.149,2779.01
+4,ResourceLock,5,100,50,50,50,0,0,0/5,5.734,12.230,671.79
+8,Unprotected,5,100,50,78,22,28,5,5/5,2.435,3.383,3130.87
+8,ResourceLock,5,100,50,50,50,0,0,0/5,10.670,20.978,692.64
+16,Unprotected,5,100,50,80,20,30,5,5/5,3.595,4.739,4112.94
+16,ResourceLock,5,100,50,50,50,0,0,0/5,22.957,34.937,560.24

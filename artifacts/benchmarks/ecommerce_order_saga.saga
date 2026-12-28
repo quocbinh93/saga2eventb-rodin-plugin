@@ -1,4 +1,4 @@
-# Primary Case Study: E-Commerce Order Fulfillment Saga (matches Rodin SagaVerification 1:1)
+# Primary Case Study: E-Commerce Order Fulfillment Saga (6-step single-service decomposition)
 PREFIX = Saga
 TITLE = E-Commerce Order Fulfillment Saga
 PRIMARY_RESOURCE = INITIAL_FUNDS
@@ -18,4 +18,6 @@ MAX_DUP_MSGS = 2
 STEP 1 | OrderService | COMPENSATABLE | T1_create_order | C1_cancel_order | fail_at_order | SYNC
 STEP 2 | PaymentService | COMPENSATABLE | T2_process_payment | C2_refund_payment | fail_at_payment | ASYNC
 STEP 3 | InventoryService | PIVOT | T3_reserve_inventory_pivot | - | fail_at_inventory | SYNC
-STEP 4 | ShippingService | RETRIABLE | T4_ship_order_commit | - | retry_shipping | SYNC
+STEP 4 | PaymentService | RETRIABLE | T4_capture_payment | - | retry_capture | SYNC
+STEP 5 | ShippingService | RETRIABLE | T5_ship_order | - | retry_shipping | SYNC
+STEP 6 | InventoryService | RETRIABLE | T6_finalize_inventory_commit | - | retry_finalize_inventory | SYNC

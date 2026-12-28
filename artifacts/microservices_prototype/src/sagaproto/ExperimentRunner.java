@@ -18,12 +18,14 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Executes Experiments 2, 3, and 4 on the 4-service Java 17 HTTP Microservices prototype:
+ * Executes Experiments 2, 3, 4, and 5 on the 6-step single-service Java 17 HTTP Microservices prototype:
  *   - Experiment 2: Model-Derived Conformance Testing (8 T+, 8 T-, + 200 Randomized Concurrent Stress Sagas)
  *   - Experiment 3: Seeded Fault Injection / Mutation Testing (M1–M5)
- *   - Experiment 4: Performance Overhead & Consistency Anomaly Benchmark (Baseline vs. Verified)
+ *   - Experiment 4: Performance Overhead & Consistency Anomaly Benchmark (Isolated Per-Saga, Baseline vs. Verified)
+ *   - Experiment 5: Real Multi-Saga Shared-Resource Contention Benchmark (Shared accountId & productId,
+ *                   Unprotected Baseline vs. Resource-Keyed Semantic Lock)
  *
- * Exports reproducible CSV tables to experiments/results/ and a summary report to experiments/.
+ * Exports reproducible LF-normalized CSV tables to experiments/results/.
  */
 public final class ExperimentRunner {
 
@@ -51,7 +53,7 @@ public final class ExperimentRunner {
         Files.createDirectories(resultsDir);
 
         try (MicroserviceCluster cluster = new MicroserviceCluster(INITIAL_FUNDS, INITIAL_STOCK)) {
-            System.out.println("=== 4 HTTP Microservices Started ===");
+            System.out.println("=== 4 HTTP Microservices Started (6-Step Single-Service Decomposition) ===");
             System.out.println("  OrderService     : " + cluster.orderBaseUrl());
             System.out.println("  PaymentService   : " + cluster.paymentBaseUrl());
             System.out.println("  InventoryService : " + cluster.inventoryBaseUrl());
@@ -68,16 +70,15 @@ public final class ExperimentRunner {
             confCsv.append("test_id,category,description,passed,details\n");
             for (TestCaseOutcome tc : verifiedSuite) {
                 if (tc.passed) confPassed++;
-                confCsv.append(String.format(Locale.US, "%s,%s,\"%s\",%b,\"%s\"%n",
+                confCsv.append(String.format(Locale.US, "%s,%s,\"%s\",%b,\"%s\"\n",
                         tc.id, tc.category, tc.description, tc.passed, tc.detail.replace("\"", "'")));
-                System.out.printf("  [%s] %-7s (%-3s) %-45s | %s%n",
+                System.out.printf("  [%s] %-7s (%-3s) %-54s | %s%n",
                         tc.passed ? "PASS" : "FAIL", tc.id, tc.category, tc.description, tc.detail);
             }
 
-            // Randomized Concurrent Stress / Fuzzing (200 Sagas)
             StressSummary stress = runRandomizedStressSuite(cluster, 200);
             confCsv.append(String.format(Locale.US,
-                    "TC_STRESS,STRESS,\"200 randomized concurrent Saga lifecycles (commit/abort/retry/dup/bg)\",%b,\"runs=%d;transitions=%d;violations=%d;time_ms=%.2f\"%n",
+                    "TC_STRESS,STRESS,\"200 randomized concurrent 6-step Saga lifecycles (commit/abort/retry/dup/bg)\",%b,\"runs=%d;transitions=%d;violations=%d;time_ms=%.2f\"\n",
                     stress.invariantViolations == 0, stress.runs, stress.totalTransitions,
                     stress.invariantViolations, stress.elapsedMs));
             System.out.printf(Locale.US,
@@ -118,7 +119,7 @@ public final class ExperimentRunner {
                 }
                 boolean killed = !killingIds.isEmpty();
                 if (killed) killedCount++;
-                mutCsv.append(String.format(Locale.US, "%s,\"%s\",%b,%d,\"%s\",\"%s\"%n",
+                mutCsv.append(String.format(Locale.US, "%s,\"%s\",%b,%d,\"%s\",\"%s\"\n",
                         m.id, m.description, killed, killingIds.size(),
                         String.join(";", killingIds), firstReason.replace("\"", "'")));
                 System.out.printf("  [%s] %-4s | %-58s | killed_by=%s%n",
@@ -130,15 +131,14 @@ public final class ExperimentRunner {
             Files.writeString(resultsDir.resolve("mutation_testing_results.csv"), mutCsv.toString(), StandardCharsets.UTF_8);
 
             // -----------------------------------------------------------------
-            // Experiment 4: Performance Overhead & Consistency Anomaly Benchmark
+            // Experiment 4: Performance Overhead & Anomaly Benchmark (Isolated)
             // -----------------------------------------------------------------
-            System.out.println("=== Experiment 4: Performance Overhead & Anomaly Benchmark (Baseline vs. Verified) ===");
+            System.out.println("=== Experiment 4: Performance Overhead & Anomaly Benchmark (6-Step Baseline vs. Verified) ===");
             int[] concurrencyLevels = {1, 4, 8, 16};
             int txPerTrial = 200;
             int trials = 5;
-            int warmupTx = 300;
+            int warmupTx = 200;
 
-            // Warmup JIT & HTTP keep-alive pools thoroughly before timing
             runBenchmarkWorkload(cluster, MutantConfig.Mode.BASELINE_UNPROTECTED, 4, warmupTx);
             runBenchmarkWorkload(cluster, MutantConfig.Mode.VERIFIED, 4, warmupTx);
             runBenchmarkWorkload(cluster, MutantConfig.Mode.BASELINE_UNPROTECTED, 1, warmupTx);
@@ -154,11 +154,11 @@ public final class ExperimentRunner {
                 int totalTx = txPerTrial * trials;
 
                 perfCsv.append(String.format(Locale.US,
-                        "%d,Baseline,%d,%.3f,%.3f,%.3f,%.3f,%.2f,0.00,%d,%.2f%n",
+                        "%d,Baseline,%d,%.3f,%.3f,%.3f,%.3f,%.2f,0.00,%d,%.2f\n",
                         c, totalTx, base.meanMs, base.p50Ms, base.p95Ms, base.p99Ms,
                         base.throughputTxPerSec, base.anomalies, (base.anomalies * 100.0) / totalTx));
                 perfCsv.append(String.format(Locale.US,
-                        "%d,Verified,%d,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%d,%.2f%n",
+                        "%d,Verified,%d,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%d,%.2f\n",
                         c, totalTx, ver.meanMs, ver.p50Ms, ver.p95Ms, ver.p99Ms,
                         ver.throughputTxPerSec, overheadPct, ver.anomalies, (ver.anomalies * 100.0) / totalTx));
 
@@ -169,7 +169,49 @@ public final class ExperimentRunner {
             }
             Files.writeString(resultsDir.resolve("performance_overhead.csv"), perfCsv.toString(), StandardCharsets.UTF_8);
 
-            System.out.println("\nAll runtime experiments (Experiments 2, 3, 4) completed successfully.");
+            // -----------------------------------------------------------------
+            // Experiment 5: Real Multi-Saga Shared-Resource Contention Benchmark
+            // -----------------------------------------------------------------
+            System.out.println("\n=== Experiment 5: Real Multi-Saga Shared-Resource Contention (Shared accountId & productId) ===");
+            int[] contLevels = {2, 4, 8, 16};
+            int sagasPerTrial = 20;      // 20 concurrent independent Sagas contending on the SAME accountId & productId
+            int contTrials = 5;          // 5 trials = 100 Sagas per concurrency level
+            int sharedFunds = 600;       // Enough for 20 orders of price 30
+            int sharedStock = 20;        // Capacity = exactly 10 orders of qty 2 (overselling if > 10 commit!)
+
+            StringBuilder contCsv = new StringBuilder();
+            contCsv.append("concurrency,mode,trials,sagas_total,expected_max_commits,actual_commits,aborted_sagas,oversell_commits,conservation_violations,anomaly_trials,mean_ms,p95_ms,throughput_tx_per_s\n");
+
+            for (int c : contLevels) {
+                ContentionSummary base = runSharedContentionSuite(cluster, MutantConfig.Mode.BASELINE_UNPROTECTED,
+                        c, sagasPerTrial, contTrials, sharedFunds, sharedStock);
+                ContentionSummary prot = runSharedContentionSuite(cluster, MutantConfig.Mode.VERIFIED,
+                        c, sagasPerTrial, contTrials, sharedFunds, sharedStock);
+
+                contCsv.append(String.format(Locale.US,
+                        "%d,Unprotected,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
+                        c, contTrials, sagasPerTrial * contTrials, base.expectedMaxCommits,
+                        base.actualCommits, base.abortedSagas, base.oversellCommits,
+                        base.conservationViolations, base.anomalyTrials, contTrials,
+                        base.meanMs, base.p95Ms, base.throughputTxPerSec));
+                contCsv.append(String.format(Locale.US,
+                        "%d,ResourceLock,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
+                        c, contTrials, sagasPerTrial * contTrials, prot.expectedMaxCommits,
+                        prot.actualCommits, prot.abortedSagas, prot.oversellCommits,
+                        prot.conservationViolations, prot.anomalyTrials, contTrials,
+                        prot.meanMs, prot.p95Ms, prot.throughputTxPerSec));
+
+                System.out.printf(Locale.US,
+                        "  C=%2d | Unprotected: commits=%2d/%2d oversell=%2d anomTrials=%d/%d mean=%6.3fms %6.1f tx/s | ResourceLock: commits=%2d/%2d oversell=%2d anomTrials=%d/%d mean=%6.3fms %6.1f tx/s%n",
+                        c, base.actualCommits, base.expectedMaxCommits, base.oversellCommits, base.anomalyTrials, contTrials, base.meanMs, base.throughputTxPerSec,
+                        prot.actualCommits, prot.expectedMaxCommits, prot.oversellCommits, prot.anomalyTrials, contTrials, prot.meanMs, prot.throughputTxPerSec);
+                if (prot.oversellCommits != 0 || prot.conservationViolations != 0 || prot.anomalyTrials != 0) {
+                    throw new AssertionError("Resource-keyed Semantic Lock failed shared-resource contention test at C=" + c);
+                }
+            }
+            Files.writeString(resultsDir.resolve("shared_resource_contention.csv"), contCsv.toString(), StandardCharsets.UTF_8);
+
+            System.out.println("\nAll runtime experiments (Experiments 2, 3, 4, 5) completed successfully.");
             System.out.println("CSV outputs saved under: " + resultsDir.toAbsolutePath());
         }
     }
@@ -185,31 +227,36 @@ public final class ExperimentRunner {
         List<TestCaseOutcome> out = new ArrayList<>();
 
         // --- Positive Tests (T+) ---
-        out.add(runCase("TC_P01", "T+", "Full forward commit workflow (T1->T2->T3->T4)", () -> {
+        out.add(runCase("TC_P01", "T+", "Full 6-step single-service commit (T1->T2->T3->T4->T5->T6)", () -> {
             SagaOrchestrator o = freshOrchestrator(cluster, cfg, "p01");
             List<String> errs = new ArrayList<>();
             errs.addAll(ORACLE.verifyTransition("start_saga", o.startSaga(), true));
             errs.addAll(ORACLE.verifyTransition("T1_create_order", o.t1CreateOrder(), true));
             errs.addAll(ORACLE.verifyTransition("T2_process_payment", o.t2ProcessPayment(), true));
             errs.addAll(ORACLE.verifyTransition("T3_reserve_inventory_pivot", o.t3ReserveInventoryPivot(), true));
-            errs.addAll(ORACLE.verifyTransition("T4_ship_order_commit", o.t4ShipOrderCommit(), true));
+            errs.addAll(ORACLE.verifyTransition("T4_capture_payment", o.t4CapturePayment(), true));
+            errs.addAll(ORACLE.verifyTransition("T5_ship_order", o.t5ShipOrder(), true));
+            errs.addAll(ORACLE.verifyTransition("T6_finalize_inventory_commit", o.t6FinalizeInventoryCommit(), true));
             if (o.observeState().status != SagaState.Status.COMMITTED) {
                 errs.add("Expected COMMITTED");
             }
             return errs;
         }));
 
-        out.add(runCase("TC_P02", "T+", "Retriable shipping succeeds after 2 retries", () -> {
+        out.add(runCase("TC_P02", "T+", "Retriable post-pivot steps succeed after 2 retries (T4/T5/T6)", () -> {
             SagaOrchestrator o = freshOrchestrator(cluster, cfg, "p02");
-            cluster.setTransientShipFailures("p02", 2);
+            cluster.setTransientCaptureFailures("p02", 1);
+            cluster.setTransientShipFailures("p02", 1);
             List<String> errs = new ArrayList<>();
             errs.addAll(ORACLE.verifyTransition("start_saga", o.startSaga(), true));
             errs.addAll(ORACLE.verifyTransition("T1", o.t1CreateOrder(), true));
             errs.addAll(ORACLE.verifyTransition("T2", o.t2ProcessPayment(), true));
-            errs.addAll(ORACLE.verifyTransition("T3", o.t3ReserveInventoryPivot(), true));
+            errs.addAll(ORACLE.verifyTransition("T3_pivot", o.t3ReserveInventoryPivot(), true));
+            errs.addAll(ORACLE.verifyTransition("retry_capture#1", o.retryCapture(), true));
+            errs.addAll(ORACLE.verifyTransition("T4_capture", o.t4CapturePayment(), true));
             errs.addAll(ORACLE.verifyTransition("retry_shipping#1", o.retryShipping(), true));
-            errs.addAll(ORACLE.verifyTransition("retry_shipping#2", o.retryShipping(), true));
-            errs.addAll(ORACLE.verifyTransition("T4_commit", o.t4ShipOrderCommit(), true));
+            errs.addAll(ORACLE.verifyTransition("T5_ship", o.t5ShipOrder(), true));
+            errs.addAll(ORACLE.verifyTransition("T6_finalize_commit", o.t6FinalizeInventoryCommit(), true));
             if (o.observeState().retryCount != 2 || o.observeState().status != SagaState.Status.COMMITTED) {
                 errs.add("Expected retryCount=2 and COMMITTED");
             }
@@ -236,16 +283,22 @@ public final class ExperimentRunner {
             return errs;
         }));
 
-        out.add(runCase("TC_P05", "T+", "Fail at inventory -> reverse C2_refund -> C1_cancel", () -> {
+        out.add(runCase("TC_P05", "T+", "Pivot T3 HTTP 503 -> clean reverse C2_refund -> C1_cancel", () -> {
             SagaOrchestrator o = freshOrchestrator(cluster, cfg, "p05");
+            cluster.setTransientReserveFailures("p05", 1);
             List<String> errs = new ArrayList<>();
             errs.addAll(ORACLE.verifyTransition("start_saga", o.startSaga(), true));
             errs.addAll(ORACLE.verifyTransition("T1", o.t1CreateOrder(), true));
             errs.addAll(ORACLE.verifyTransition("T2", o.t2ProcessPayment(), true));
+            // Single-service T3 fails with HTTP 503 -> NO partial payment capture!
+            errs.addAll(ORACLE.verifyTransition("T3_503_rejected", o.t3ReserveInventoryPivot(), false));
             errs.addAll(ORACLE.verifyTransition("fail_at_inventory", o.failAtInventory(), true));
             errs.addAll(ORACLE.verifyTransition("C2_refund_payment", o.c2RefundPayment(), true));
             errs.addAll(ORACLE.verifyTransition("C1_cancel_order", o.c1CancelOrder(), true));
-            if (o.observeState().status != SagaState.Status.ABORTED) errs.add("Expected ABORTED");
+            SagaState fin = o.observeState();
+            if (fin.status != SagaState.Status.ABORTED || fin.userBalance != INITIAL_FUNDS || fin.paidFunds != 0) {
+                errs.add("Expected clean ABORTED with full funds restored and paidFunds=0");
+            }
             return errs;
         }));
 
@@ -258,7 +311,9 @@ public final class ExperimentRunner {
             errs.addAll(ORACLE.verifyTransition("dup_pay#1", o.duplicatePaymentDelivery(), true));
             errs.addAll(ORACLE.verifyTransition("dup_pay#2", o.duplicatePaymentDelivery(), true));
             errs.addAll(ORACLE.verifyTransition("T3", o.t3ReserveInventoryPivot(), true));
-            errs.addAll(ORACLE.verifyTransition("T4", o.t4ShipOrderCommit(), true));
+            errs.addAll(ORACLE.verifyTransition("T4", o.t4CapturePayment(), true));
+            errs.addAll(ORACLE.verifyTransition("T5", o.t5ShipOrder(), true));
+            errs.addAll(ORACLE.verifyTransition("T6", o.t6FinalizeInventoryCommit(), true));
             return errs;
         }));
 
@@ -301,12 +356,12 @@ public final class ExperimentRunner {
             return ORACLE.verifyTransition("T3_invalid_step1", o.t3ReserveInventoryPivot(), false);
         }));
 
-        out.add(runCase("TC_N03", "T-", "Reject T4_commit before pivot (step=2)", () -> {
+        out.add(runCase("TC_N03", "T-", "Reject T4_capture_payment before pivot T3 (step=2)", () -> {
             SagaOrchestrator o = freshOrchestrator(cluster, cfg, "n03");
             o.startSaga();
             o.t1CreateOrder();
             o.t2ProcessPayment();
-            return ORACLE.verifyTransition("T4_invalid_step2", o.t4ShipOrderCommit(), false);
+            return ORACLE.verifyTransition("T4_invalid_step2", o.t4CapturePayment(), false);
         }));
 
         out.add(runCase("TC_N04", "T-", "Reject out-of-order C1_cancel before C2_refund (M2)", () -> {
@@ -342,6 +397,7 @@ public final class ExperimentRunner {
             o.t1CreateOrder();
             o.t2ProcessPayment();
             o.t3ReserveInventoryPivot();
+            o.t4CapturePayment();
             o.retryShipping();
             o.retryShipping();
             return ORACLE.verifyTransition("retry_exceeds_max", o.retryShipping(), false);
@@ -353,7 +409,9 @@ public final class ExperimentRunner {
             o.t1CreateOrder();
             o.t2ProcessPayment();
             o.t3ReserveInventoryPivot();
-            o.t4ShipOrderCommit();
+            o.t4CapturePayment();
+            o.t5ShipOrder();
+            o.t6FinalizeInventoryCommit();
             return ORACLE.verifyTransition("restart_committed", o.startSaga(), false);
         }));
 
@@ -385,7 +443,6 @@ public final class ExperimentRunner {
             for (int i = 0; i < runs; i++) {
                 SagaOrchestrator o = freshOrchestrator(cluster, MutantConfig.verified(), "stress-" + i);
 
-                // Concurrent thread continuously attempts background lock acquisition during Saga execution
                 CountDownLatch done = new CountDownLatch(1);
                 Future<Integer> bgViolationsFuture = bgPool.submit(() -> {
                     int localViol = 0;
@@ -405,7 +462,6 @@ public final class ExperimentRunner {
                     return localViol;
                 });
 
-                // Wait until bg thread is not holding lock if it grabbed before start
                 while (true) {
                     SagaOrchestrator.EventResult r = o.startSaga();
                     transitions++;
@@ -416,17 +472,14 @@ public final class ExperimentRunner {
 
                 int path = rnd.nextInt(4);
                 if (path == 0) {
-                    // Fail at order
                     violations += ORACLE.verifyTransition("fail0", o.failAtOrder(), true).size();
                     transitions++;
                 } else if (path == 1) {
-                    // Fail at payment -> C1
                     violations += ORACLE.verifyTransition("T1", o.t1CreateOrder(), true).size();
                     violations += ORACLE.verifyTransition("fail1", o.failAtPayment(), true).size();
                     violations += ORACLE.verifyTransition("C1", o.c1CancelOrder(), true).size();
                     transitions += 3;
                 } else if (path == 2) {
-                    // Fail at inventory -> C2 (+ optional dup) -> C1
                     violations += ORACLE.verifyTransition("T1", o.t1CreateOrder(), true).size();
                     violations += ORACLE.verifyTransition("T2", o.t2ProcessPayment(), true).size();
                     if (rnd.nextBoolean()) {
@@ -442,7 +495,6 @@ public final class ExperimentRunner {
                     violations += ORACLE.verifyTransition("C1", o.c1CancelOrder(), true).size();
                     transitions += 5;
                 } else {
-                    // Full commit with optional duplicate payment + optional retries
                     violations += ORACLE.verifyTransition("T1", o.t1CreateOrder(), true).size();
                     violations += ORACLE.verifyTransition("T2", o.t2ProcessPayment(), true).size();
                     if (rnd.nextBoolean()) {
@@ -450,14 +502,16 @@ public final class ExperimentRunner {
                         transitions++;
                     }
                     violations += ORACLE.verifyTransition("T3", o.t3ReserveInventoryPivot(), true).size();
+                    violations += ORACLE.verifyTransition("T4", o.t4CapturePayment(), true).size();
                     int retries = rnd.nextInt(MAX_RETRIES + 1);
                     cluster.setTransientShipFailures("stress-" + i, retries);
                     for (int r = 0; r < retries; r++) {
-                        violations += ORACLE.verifyTransition("retry", o.retryShipping(), true).size();
+                        violations += ORACLE.verifyTransition("retryShip", o.retryShipping(), true).size();
                         transitions++;
                     }
-                    violations += ORACLE.verifyTransition("T4", o.t4ShipOrderCommit(), true).size();
-                    transitions += 4;
+                    violations += ORACLE.verifyTransition("T5", o.t5ShipOrder(), true).size();
+                    violations += ORACLE.verifyTransition("T6", o.t6FinalizeInventoryCommit(), true).size();
+                    transitions += 6;
                 }
 
                 done.await();
@@ -504,10 +558,6 @@ public final class ExperimentRunner {
         return new BenchResult(means[mid], p50s[mid], p95s[mid], p99s[mid], tps[mid], totalAnomalies);
     }
 
-    /**
-     * Benchmarks N full 4-service HTTP Saga executions under concurrency C,
-     * with 10% duplicate payment deliveries and concurrent background contention.
-     */
     private static BenchResult runBenchmarkWorkload(
             MicroserviceCluster cluster,
             MutantConfig.Mode mode,
@@ -535,17 +585,17 @@ public final class ExperimentRunner {
                     o.startSaga();
                     o.t1CreateOrder();
                     o.t2ProcessPayment();
-                    // Inject 10% duplicate async payment delivery
                     if (txIdx % 10 == 0) {
                         o.duplicatePaymentDelivery();
                     }
-                    // Inject 10% concurrent background stock access attempt during active Saga
                     if (txIdx % 10 == 5) {
                         o.bgSagaAcquireLock(true);
                         o.bgSagaReleaseLock();
                     }
                     o.t3ReserveInventoryPivot();
-                    o.t4ShipOrderCommit();
+                    o.t4CapturePayment();
+                    o.t5ShipOrder();
+                    o.t6FinalizeInventoryCommit();
 
                     SagaState fin = o.observeState();
                     boolean fundsOk = (fin.userBalance == INITIAL_FUNDS - ORDER_PRICE)
@@ -578,6 +628,151 @@ public final class ExperimentRunner {
         double throughput = totalTx / wallSec;
 
         return new BenchResult(mean, p50, p95, p99, throughput, anomalies.get());
+    }
+
+    // -------------------------------------------------------------------------
+    // Experiment 5: Real Multi-Saga Shared-Resource Contention Benchmark
+    // -------------------------------------------------------------------------
+
+    private record ContentionSummary(
+            int expectedMaxCommits,
+            int actualCommits,
+            int abortedSagas,
+            int oversellCommits,
+            int conservationViolations,
+            int anomalyTrials,
+            double meanMs,
+            double p95Ms,
+            double throughputTxPerSec) {}
+
+    private static ContentionSummary runSharedContentionSuite(
+            MicroserviceCluster cluster,
+            MutantConfig.Mode mode,
+            int concurrency,
+            int sagasPerTrial,
+            int trials,
+            int sharedFunds,
+            int sharedStock) throws Exception {
+
+        int maxCommitsPerTrial = Math.min(sharedFunds / ORDER_PRICE, sharedStock / ORDER_QTY);
+        int totalCommits = 0;
+        int totalAborts = 0;
+        int totalOversell = 0;
+        int totalConservationViol = 0;
+        int anomalyTrials = 0;
+        double[] trialMeans = new double[trials];
+        double[] trialP95s = new double[trials];
+        double[] trialTps = new double[trials];
+        MutantConfig cfg = MutantConfig.of(mode);
+
+        for (int t = 0; t < trials; t++) {
+            final int trialIdx = t;
+            String acctId = "shared-acct-" + mode.id + "-c" + concurrency + "-t" + trialIdx;
+            String prodId = "shared-prod-" + mode.id + "-c" + concurrency + "-t" + trialIdx;
+            cluster.initSharedResources(acctId, sharedFunds, prodId, sharedStock);
+
+            ExecutorService pool = Executors.newFixedThreadPool(concurrency);
+            CountDownLatch startGate = new CountDownLatch(1);
+            double[] latenciesMs = new double[sagasPerTrial];
+            AtomicInteger trialCommits = new AtomicInteger(0);
+            AtomicInteger trialAborts = new AtomicInteger(0);
+            List<Future<?>> futures = new ArrayList<>(sagasPerTrial);
+
+            for (int i = 0; i < sagasPerTrial; i++) {
+                final int idx = i;
+                futures.add(pool.submit(() -> {
+                    try {
+                        startGate.await();
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                    long t0 = System.nanoTime();
+                    try {
+                        String sid = "cont-" + mode.id + "-c" + concurrency + "-t" + trialIdx + "-s" + idx;
+                        SagaOrchestrator o = new SagaOrchestrator(
+                                cluster, SHARED_HTTP, cfg, sid, acctId, prodId, false,
+                                sharedFunds, sharedStock, ORDER_PRICE, ORDER_QTY,
+                                MAX_RETRIES, MAX_BG_TX, MAX_DUP_MSGS, false, 3, false);
+
+                        // Acquire resource-keyed Semantic Lock (retries on HTTP 423 when Verified;
+                        // bypasses lock when Unprotected Baseline)
+                        while (true) {
+                            SagaOrchestrator.EventResult sr = o.startSaga();
+                            if (sr.accepted) break;
+                            Thread.onSpinWait();
+                        }
+
+                        // Check shared balance and stock availability
+                        int availBal = o.queryAccountBalance();
+                        int availStock = o.queryProductStock();
+                        if (availBal < ORDER_PRICE || availStock < ORDER_QTY) {
+                            o.failAtOrder();
+                            trialAborts.incrementAndGet();
+                        } else {
+                            o.t1CreateOrder();
+                            o.t2ProcessPayment();
+                            o.t3ReserveInventoryPivot();
+                            o.t4CapturePayment();
+                            o.t5ShipOrder();
+                            o.t6FinalizeInventoryCommit();
+                            trialCommits.incrementAndGet();
+                        }
+                    } catch (Exception ignored) {
+                        trialAborts.incrementAndGet();
+                    } finally {
+                        latenciesMs[idx] = (System.nanoTime() - t0) / 1_000_000.0;
+                    }
+                }));
+            }
+
+            long wallStart = System.nanoTime();
+            startGate.countDown();
+            for (Future<?> f : futures) {
+                f.get();
+            }
+            double wallSec = (System.nanoTime() - wallStart) / 1_000_000_000.0;
+            pool.shutdownNow();
+
+            MicroserviceCluster.PaymentRow pay = cluster.paymentRow(acctId);
+            MicroserviceCluster.InventoryRow inv = cluster.inventoryRow(prodId);
+            int commits = trialCommits.get();
+            int aborts = trialAborts.get();
+            totalCommits += commits;
+            totalAborts += aborts;
+
+            int oversell = Math.max(0, commits - maxCommitsPerTrial);
+            totalOversell += oversell;
+
+            boolean fundsConserved = (pay.userBalance + pay.heldFunds + pay.paidFunds == sharedFunds)
+                    && pay.userBalance >= 0 && pay.heldFunds == 0
+                    && pay.paidFunds == commits * ORDER_PRICE;
+            boolean stockConserved = (inv.stockAvailable + inv.stockReserved + inv.stockSold == sharedStock)
+                    && inv.stockAvailable >= 0 && inv.stockReserved == 0
+                    && inv.stockSold == commits * ORDER_QTY;
+            if (!fundsConserved || !stockConserved) {
+                totalConservationViol++;
+            }
+            if (oversell > 0 || !fundsConserved || !stockConserved) {
+                anomalyTrials++;
+            }
+
+            Arrays.sort(latenciesMs);
+            double sum = 0.0;
+            for (double v : latenciesMs) sum += v;
+            trialMeans[t] = sum / latenciesMs.length;
+            trialP95s[t] = percentile(latenciesMs, 0.95);
+            trialTps[t] = sagasPerTrial / wallSec;
+        }
+
+        Arrays.sort(trialMeans);
+        Arrays.sort(trialP95s);
+        Arrays.sort(trialTps);
+        int mid = trials / 2;
+        return new ContentionSummary(
+                maxCommitsPerTrial * trials, totalCommits, totalAborts,
+                totalOversell, totalConservationViol, anomalyTrials,
+                trialMeans[mid], trialP95s[mid], trialTps[mid]);
     }
 
     private static double percentile(double[] sorted, double p) {

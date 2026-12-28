@@ -1,28 +1,28 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<org.eventb.core.contextFile org.eventb.core.configuration="org.eventb.core.fwd;de.prob.symbolic.ctxBase" org.eventb.core.generated="false" org.eventb.texttools.text_lastmodified="1795751794413" org.eventb.texttools.text_representation="context Saga_Context&#10;sets&#10;  SAGA_STATE&#10;constants&#10;  INIT&#10;  PENDING&#10;  COMMITTED&#10;  COMPENSATING&#10;  ABORTED&#10;  INITIAL_FUNDS&#10;  INITIAL_STOCK&#10;  ORDER_PRICE&#10;  ORDER_QTY&#10;  MAX_RETRIES&#10;  MAX_BG_TX&#10;  MAX_DUP_MSGS&#10;axioms&#10;  @axm1 partition(SAGA_STATE, {INIT}, {PENDING}, {COMMITTED}, {COMPENSATING}, {ABORTED})&#10;  @axm2 INITIAL_FUNDS ∈ ℕ&#10;  @axm3 INITIAL_STOCK ∈ ℕ&#10;  @axm4 ORDER_PRICE ∈ ℕ1&#10;  @axm5 ORDER_QTY ∈ ℕ1&#10;  @axm6 MAX_RETRIES ∈ ℕ1&#10;  @axm7 INITIAL_FUNDS ≥ ORDER_PRICE&#10;  @axm8 INITIAL_STOCK ≥ ORDER_QTY&#10;  @axm9 INITIAL_FUNDS ≤ 100&#10;  @axm10 INITIAL_STOCK ≤ 10&#10;  @axm11 MAX_BG_TX ∈ ℕ1&#10;  @axm12 MAX_DUP_MSGS ∈ ℕ1&#10;end" version="3">
-    <org.eventb.core.carrierSet name="_jSA0YOI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="SAGA_STATE"/>
-    <org.eventb.core.constant name="_jSA0YeI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="INIT"/>
-    <org.eventb.core.constant name="_jSA0YuI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="PENDING"/>
-    <org.eventb.core.constant name="_jSA0Y-I4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="COMMITTED"/>
-    <org.eventb.core.constant name="_jSBbcOI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="COMPENSATING"/>
-    <org.eventb.core.constant name="_jSBbceI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="ABORTED"/>
-    <org.eventb.core.constant name="_jSBbcuI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="INITIAL_FUNDS"/>
-    <org.eventb.core.constant name="_jSBbc-I4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="INITIAL_STOCK"/>
-    <org.eventb.core.constant name="_jSCCgOI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="ORDER_PRICE"/>
-    <org.eventb.core.constant name="_jSCCgeI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="ORDER_QTY"/>
-    <org.eventb.core.constant name="_jSCCguI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.identifier="MAX_RETRIES"/>
-    <org.eventb.core.axiom name="_jSCCg-I4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm1" org.eventb.core.predicate="partition(SAGA_STATE, {INIT}, {PENDING}, {COMMITTED}, {COMPENSATING}, {ABORTED})"/>
-    <org.eventb.core.axiom name="_jSCpkOI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm2" org.eventb.core.predicate="INITIAL_FUNDS ∈ ℕ"/>
-    <org.eventb.core.axiom name="_jSCpkeI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm3" org.eventb.core.predicate="INITIAL_STOCK ∈ ℕ"/>
-    <org.eventb.core.axiom name="_jSCpkuI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm4" org.eventb.core.predicate="ORDER_PRICE ∈ ℕ1"/>
-    <org.eventb.core.axiom name="_jSDQoOI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm5" org.eventb.core.predicate="ORDER_QTY ∈ ℕ1"/>
-    <org.eventb.core.axiom name="_jSDQoeI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm6" org.eventb.core.predicate="MAX_RETRIES ∈ ℕ1"/>
-    <org.eventb.core.axiom name="_jSDQouI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm7" org.eventb.core.predicate="INITIAL_FUNDS ≥ ORDER_PRICE"/>
-    <org.eventb.core.axiom name="_jSD3sOI4EfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm8" org.eventb.core.predicate="INITIAL_STOCK ≥ ORDER_QTY"/>
-    <org.eventb.core.axiom name="_YkwTkOJQEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm9" org.eventb.core.predicate="INITIAL_FUNDS ≤ 100"/>
-    <org.eventb.core.axiom name="_Ykw6oOJQEfGsvZ04HhzOIQ" org.eventb.core.generated="false" org.eventb.core.label="axm10" org.eventb.core.predicate="INITIAL_STOCK ≤ 10"/>
-    <org.eventb.core.constant name="_J94HIOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="MAX_BG_TX"/>
-    <org.eventb.core.constant name="_J94uMOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.identifier="MAX_DUP_MSGS"/>
-    <org.eventb.core.axiom name="_J94uMeoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="axm11" org.eventb.core.predicate="MAX_BG_TX ∈ ℕ1"/>
-    <org.eventb.core.axiom name="_J95VQOoOEfGYw4WjyzFvkw" org.eventb.core.generated="false" org.eventb.core.label="axm12" org.eventb.core.predicate="MAX_DUP_MSGS ∈ ℕ1"/>
+<org.eventb.core.contextFile org.eventb.core.configuration="org.eventb.core.fwd;de.prob.symbolic.ctxBase" org.eventb.core.generated="false" org.eventb.texttools.text_lastmodified="1798456865981" org.eventb.texttools.text_representation="context Saga_Context&#10;sets&#10;  SAGA_STATE&#10;constants&#10;  INIT&#10;  PENDING&#10;  COMMITTED&#10;  COMPENSATING&#10;  ABORTED&#10;  INITIAL_FUNDS&#10;  INITIAL_STOCK&#10;  ORDER_PRICE&#10;  ORDER_QTY&#10;  MAX_RETRIES&#10;  MAX_BG_TX&#10;  MAX_DUP_MSGS&#10;axioms&#10;  @axm1 partition(SAGA_STATE, {INIT}, {PENDING}, {COMMITTED}, {COMPENSATING}, {ABORTED})&#10;  @axm2 INITIAL_FUNDS ∈ ℕ&#10;  @axm3 INITIAL_STOCK ∈ ℕ&#10;  @axm4 ORDER_PRICE ∈ ℕ1&#10;  @axm5 ORDER_QTY ∈ ℕ1&#10;  @axm6 MAX_RETRIES ∈ ℕ1&#10;  @axm7 INITIAL_FUNDS ≥ ORDER_PRICE&#10;  @axm8 INITIAL_STOCK ≥ ORDER_QTY&#10;  @axm9 INITIAL_FUNDS ≤ 100&#10;  @axm10 INITIAL_STOCK ≤ 10&#10;  @axm11 MAX_BG_TX ∈ ℕ1&#10;  @axm12 MAX_DUP_MSGS ∈ ℕ1&#10;end" version="3">
+    <org.eventb.core.carrierSet name="_set_1" org.eventb.core.generated="false" org.eventb.core.identifier="SAGA_STATE"/>
+    <org.eventb.core.constant name="_cst_2" org.eventb.core.generated="false" org.eventb.core.identifier="INIT"/>
+    <org.eventb.core.constant name="_cst_3" org.eventb.core.generated="false" org.eventb.core.identifier="PENDING"/>
+    <org.eventb.core.constant name="_cst_4" org.eventb.core.generated="false" org.eventb.core.identifier="COMMITTED"/>
+    <org.eventb.core.constant name="_cst_5" org.eventb.core.generated="false" org.eventb.core.identifier="COMPENSATING"/>
+    <org.eventb.core.constant name="_cst_6" org.eventb.core.generated="false" org.eventb.core.identifier="ABORTED"/>
+    <org.eventb.core.constant name="_cst_7" org.eventb.core.generated="false" org.eventb.core.identifier="INITIAL_FUNDS"/>
+    <org.eventb.core.constant name="_cst_8" org.eventb.core.generated="false" org.eventb.core.identifier="INITIAL_STOCK"/>
+    <org.eventb.core.constant name="_cst_9" org.eventb.core.generated="false" org.eventb.core.identifier="ORDER_PRICE"/>
+    <org.eventb.core.constant name="_cst_10" org.eventb.core.generated="false" org.eventb.core.identifier="ORDER_QTY"/>
+    <org.eventb.core.constant name="_cst_11" org.eventb.core.generated="false" org.eventb.core.identifier="MAX_RETRIES"/>
+    <org.eventb.core.constant name="_cst_12" org.eventb.core.generated="false" org.eventb.core.identifier="MAX_BG_TX"/>
+    <org.eventb.core.constant name="_cst_13" org.eventb.core.generated="false" org.eventb.core.identifier="MAX_DUP_MSGS"/>
+    <org.eventb.core.axiom name="_axm_14" org.eventb.core.generated="false" org.eventb.core.label="axm1" org.eventb.core.predicate="partition(SAGA_STATE, {INIT}, {PENDING}, {COMMITTED}, {COMPENSATING}, {ABORTED})"/>
+    <org.eventb.core.axiom name="_axm_15" org.eventb.core.generated="false" org.eventb.core.label="axm2" org.eventb.core.predicate="INITIAL_FUNDS ∈ ℕ"/>
+    <org.eventb.core.axiom name="_axm_16" org.eventb.core.generated="false" org.eventb.core.label="axm3" org.eventb.core.predicate="INITIAL_STOCK ∈ ℕ"/>
+    <org.eventb.core.axiom name="_axm_17" org.eventb.core.generated="false" org.eventb.core.label="axm4" org.eventb.core.predicate="ORDER_PRICE ∈ ℕ1"/>
+    <org.eventb.core.axiom name="_axm_18" org.eventb.core.generated="false" org.eventb.core.label="axm5" org.eventb.core.predicate="ORDER_QTY ∈ ℕ1"/>
+    <org.eventb.core.axiom name="_axm_19" org.eventb.core.generated="false" org.eventb.core.label="axm6" org.eventb.core.predicate="MAX_RETRIES ∈ ℕ1"/>
+    <org.eventb.core.axiom name="_axm_20" org.eventb.core.generated="false" org.eventb.core.label="axm7" org.eventb.core.predicate="INITIAL_FUNDS ≥ ORDER_PRICE"/>
+    <org.eventb.core.axiom name="_axm_21" org.eventb.core.generated="false" org.eventb.core.label="axm8" org.eventb.core.predicate="INITIAL_STOCK ≥ ORDER_QTY"/>
+    <org.eventb.core.axiom name="_axm_22" org.eventb.core.generated="false" org.eventb.core.label="axm9" org.eventb.core.predicate="INITIAL_FUNDS ≤ 100"/>
+    <org.eventb.core.axiom name="_axm_23" org.eventb.core.generated="false" org.eventb.core.label="axm10" org.eventb.core.predicate="INITIAL_STOCK ≤ 10"/>
+    <org.eventb.core.axiom name="_axm_24" org.eventb.core.generated="false" org.eventb.core.label="axm11" org.eventb.core.predicate="MAX_BG_TX ∈ ℕ1"/>
+    <org.eventb.core.axiom name="_axm_25" org.eventb.core.generated="false" org.eventb.core.label="axm12" org.eventb.core.predicate="MAX_DUP_MSGS ∈ ℕ1"/>
 </org.eventb.core.contextFile>

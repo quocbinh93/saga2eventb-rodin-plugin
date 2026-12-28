@@ -188,6 +188,8 @@ public class SagaImportWizardPage extends WizardPage {
                 + "STEP 1 | OrderService | COMPENSATABLE | T1_create_order | C1_cancel_order | fail_at_order | SYNC\n"
                 + "STEP 2 | PaymentService | COMPENSATABLE | T2_process_payment | C2_refund_payment | fail_at_payment | ASYNC\n"
                 + "STEP 3 | InventoryService | PIVOT | T3_reserve_inventory_pivot | - | fail_at_inventory | SYNC\n"
-                + "STEP 4 | ShippingService | RETRIABLE | T4_ship_order_commit | - | retry_shipping | SYNC\n";
+                + "STEP 4 | PaymentService | RETRIABLE | T4_capture_payment | - | retry_capture | SYNC\n"
+                + "STEP 5 | ShippingService | RETRIABLE | T5_ship_order | - | retry_shipping | SYNC\n"
+                + "STEP 6 | InventoryService | RETRIABLE | T6_finalize_inventory_commit | - | retry_finalize_inventory | SYNC\n";
     }
 }

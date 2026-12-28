@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * Model-Derived Runtime Test Oracle O_e(s, x, s') = A_e(s, x, s') ∧ I(s')
- * directly translated from the verified Event-B invariants (M0–M3).
+ * directly translated from the verified 6-step Event-B invariants (M0–M3).
  */
 public final class EventBOracle {
 
@@ -49,7 +49,7 @@ public final class EventBOracle {
     }
 
     /**
-     * Checks all verified Event-B M1, M2, M3 invariants I(s') on observed abstract state s'.
+     * Checks all verified 6-step Event-B M1, M2, M3 invariants I(s') on observed abstract state s'.
      * Returns empty list iff every invariant holds.
      */
     public List<String> checkInvariants(SagaState s) {
@@ -70,8 +70,8 @@ public final class EventBOracle {
             violations.add("inv_m1_9: stock conservation violated ("
                     + s.stockAvailable + "+" + s.stockReserved + "+" + s.stockSold + " != " + initialStock + ")");
         }
-        if (s.step < 0 || s.step > 4) {
-            violations.add("inv_m1_10: step out of 0..4 (" + s.step + ")");
+        if (s.step < 0 || s.step > 6) {
+            violations.add("inv_m1_10: step out of 0..6 (" + s.step + ")");
         }
         if (s.retryCount < 0 || s.retryCount > maxRetries) {
             violations.add("inv_m1_12: retry_count out of 0..MAX_RETRIES (" + s.retryCount + ")");
@@ -83,7 +83,7 @@ public final class EventBOracle {
             violations.add("inv_m1_14: is_comp=TRUE => step in {1,2} violated (step=" + s.step + ")");
         }
 
-        // M1 step-indexed resource invariants (inv_m1_15 .. inv_m1_19)
+        // M1 step-indexed resource invariants (inv_m1_15 .. inv_m1_21) for 6-step single-service Saga
         switch (s.step) {
             case 0 -> {
                 if (!(s.userBalance == initialFunds && s.heldFunds == 0 && s.paidFunds == 0
@@ -104,15 +104,31 @@ public final class EventBOracle {
                 }
             }
             case 3 -> {
-                if (!(s.userBalance == initialFunds - orderPrice && s.heldFunds == 0 && s.paidFunds == orderPrice
+                // After T3_reserve_inventory_pivot (InventoryService ONLY): funds still held, stock reserved
+                if (!(s.userBalance == initialFunds - orderPrice && s.heldFunds == orderPrice && s.paidFunds == 0
                         && s.stockAvailable == initialStock - orderQty && s.stockReserved == orderQty && s.stockSold == 0)) {
                     violations.add("inv_m1_18: step=3 resource state violated (" + s + ")");
                 }
             }
             case 4 -> {
+                // After T4_capture_payment (PaymentService ONLY): funds captured, stock still reserved
+                if (!(s.userBalance == initialFunds - orderPrice && s.heldFunds == 0 && s.paidFunds == orderPrice
+                        && s.stockAvailable == initialStock - orderQty && s.stockReserved == orderQty && s.stockSold == 0)) {
+                    violations.add("inv_m1_19: step=4 resource state violated (" + s + ")");
+                }
+            }
+            case 5 -> {
+                // After T5_ship_order (ShippingService ONLY): shipment dispatched, stock still reserved
+                if (!(s.userBalance == initialFunds - orderPrice && s.heldFunds == 0 && s.paidFunds == orderPrice
+                        && s.stockAvailable == initialStock - orderQty && s.stockReserved == orderQty && s.stockSold == 0)) {
+                    violations.add("inv_m1_20: step=5 resource state violated (" + s + ")");
+                }
+            }
+            case 6 -> {
+                // After T6_finalize_inventory_commit (InventoryService ONLY): stock sold, COMMITTED
                 if (!(s.userBalance == initialFunds - orderPrice && s.heldFunds == 0 && s.paidFunds == orderPrice
                         && s.stockAvailable == initialStock - orderQty && s.stockReserved == 0 && s.stockSold == orderQty)) {
-                    violations.add("inv_m1_19: step=4 resource state violated (" + s + ")");
+                    violations.add("inv_m1_21: step=6 resource state violated (" + s + ")");
                 }
             }
             default -> {
@@ -120,14 +136,14 @@ public final class EventBOracle {
             }
         }
 
-        if ((s.status == SagaState.Status.COMMITTED) != (s.step == 4)) {
-            violations.add("inv_m1_20: COMMITTED <=> step=4 violated");
+        if ((s.status == SagaState.Status.COMMITTED) != (s.step == 6)) {
+            violations.add("inv_m1_22: COMMITTED <=> step=6 violated");
         }
         if (s.status == SagaState.Status.ABORTED && s.step != 0) {
-            violations.add("inv_m1_21: ABORTED => step=0 violated");
+            violations.add("inv_m1_23: ABORTED => step=0 violated");
         }
         if (s.status == SagaState.Status.INIT && s.step != 0) {
-            violations.add("inv_m1_22: INIT => step=0 violated");
+            violations.add("inv_m1_24: INIT => step=0 violated");
         }
 
         // M2 Semantic Lock & Mutual Exclusion invariants
