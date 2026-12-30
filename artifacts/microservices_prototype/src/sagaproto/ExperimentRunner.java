@@ -840,16 +840,26 @@ public final class ExperimentRunner {
                         int availBal = o.queryAccountBalance();
                         int availStock = o.queryProductStock();
                         if (availBal < ORDER_PRICE || availStock < ORDER_QTY) {
-                            o.failAtOrder();
-                            trialAborts.incrementAndGet();
+                            SagaOrchestrator.EventResult rAbort = o.failAtOrder();
+                            if (rAbort.accepted && o.observeState().status == SagaState.Status.ABORTED) {
+                                trialAborts.incrementAndGet();
+                            } else {
+                                trialAborts.incrementAndGet();
+                            }
                         } else {
-                            o.t1CreateOrder();
-                            o.t2ProcessPayment();
-                            o.t3ReserveInventoryPivot();
-                            o.t4CapturePayment();
-                            o.t5ShipOrder();
-                            o.t6FinalizeInventoryCommit();
-                            trialCommits.incrementAndGet();
+                            SagaOrchestrator.EventResult r1 = o.t1CreateOrder();
+                            SagaOrchestrator.EventResult r2 = r1.accepted ? o.t2ProcessPayment() : r1;
+                            SagaOrchestrator.EventResult r3 = r2.accepted ? o.t3ReserveInventoryPivot() : r2;
+                            SagaOrchestrator.EventResult r4 = r3.accepted ? o.t4CapturePayment() : r3;
+                            SagaOrchestrator.EventResult r5 = r4.accepted ? o.t5ShipOrder() : r4;
+                            SagaOrchestrator.EventResult r6 = r5.accepted ? o.t6FinalizeInventoryCommit() : r5;
+                            boolean allAccepted = r1.accepted && r2.accepted && r3.accepted
+                                    && r4.accepted && r5.accepted && r6.accepted;
+                            if (allAccepted && o.observeState().status == SagaState.Status.COMMITTED) {
+                                trialCommits.incrementAndGet();
+                            } else {
+                                trialAborts.incrementAndGet();
+                            }
                         }
                     } catch (Exception ignored) {
                         trialAborts.incrementAndGet();

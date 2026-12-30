@@ -123,10 +123,10 @@ public final class ExtendedV12ExperimentRunner {
 
             record Topology(String name, int n, int k, int p, int m, boolean timeout, boolean parallel) {}
             List<Topology> topologies = List.of(
-                new Topology("Apache Seata (Inventory-Balance)", 3, 1, 2, 1, false, false),
+                new Topology("Apache Seata (Inventory-Balance)", 4, 1, 2, 2, false, false),
                 new Topology("E-Commerce Order Saga (6-Step)",   6, 2, 3, 3, false, false),
-                new Topology("Orkes Conductor Cab Booking",      5, 3, 4, 1, true,  true),
-                new Topology("Extended Multi-Service Saga",      8, 6, 7, 1, true,  true)
+                new Topology("Orkes Conductor Cab Booking",      5, 1, 2, 3, true,  true),
+                new Topology("Extended Multi-Service Saga",      8, 5, 6, 2, true,  true)
             );
 
             for (Topology t : topologies) {

@@ -20,4 +20,4 @@ TC_R02,T+,"retryFinalizeInventory() when Inventory returns HTTP 200 -> COMMITTED
 TC_R03,T+,"T3 /inventory/reserve lost-response retry is idempotent (stockReserved=2)",true,"OK (0 oracle violations)"
 TC_R04,T-,"Per-entity lock blocks same-account / different-product concurrent Saga",true,"OK (0 oracle violations)"
 TC_R05,T-,"Per-entity lock blocks different-account / same-product concurrent Saga",true,"OK (0 oracle violations)"
-TC_STRESS,STRESS,"200 randomized concurrent 6-step Saga lifecycles (commit/abort/retry/dup/bg)",true,"runs=200;transitions=1031;violations=0;time_ms=702.01"
+TC_STRESS,STRESS,"200 randomized concurrent 6-step Saga lifecycles (commit/abort/retry/dup/bg)",true,"runs=200;transitions=1031;violations=0;time_ms=660.88"
