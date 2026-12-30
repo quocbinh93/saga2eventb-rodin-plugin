@@ -171,42 +171,45 @@ public final class ExperimentRunner {
 
             // -----------------------------------------------------------------
             // Experiment 5: Real Multi-Saga Shared-Resource Contention Benchmark
+            //   (3 topologies: same_acct_same_prod, same_acct_diff_prod, diff_acct_same_prod)
             // -----------------------------------------------------------------
-            System.out.println("\n=== Experiment 5: Real Multi-Saga Shared-Resource Contention (Shared accountId & productId) ===");
+            System.out.println("\n=== Experiment 5: Real Multi-Saga Shared-Resource Contention (Per-Entity Semantic Lock) ===");
             int[] contLevels = {2, 4, 8, 16};
-            int sagasPerTrial = 20;      // 20 concurrent independent Sagas contending on the SAME accountId & productId
+            int sagasPerTrial = 20;      // 20 concurrent independent Sagas per trial
             int contTrials = 5;          // 5 trials = 100 Sagas per concurrency level
-            int sharedFunds = 600;       // Enough for 20 orders of price 30
-            int sharedStock = 20;        // Capacity = exactly 10 orders of qty 2 (overselling if > 10 commit!)
+            String[] patterns = {"same_acct_same_prod", "same_acct_diff_prod", "diff_acct_same_prod"};
 
             StringBuilder contCsv = new StringBuilder();
-            contCsv.append("concurrency,mode,trials,sagas_total,expected_max_commits,actual_commits,aborted_sagas,oversell_commits,conservation_violations,anomaly_trials,mean_ms,p95_ms,throughput_tx_per_s\n");
+            contCsv.append("pattern,concurrency,mode,trials,sagas_total,expected_max_commits,actual_commits,aborted_sagas,excess_commits,conservation_violations,anomaly_trials,mean_ms,p95_ms,throughput_tx_per_s\n");
 
-            for (int c : contLevels) {
-                ContentionSummary base = runSharedContentionSuite(cluster, MutantConfig.Mode.BASELINE_UNPROTECTED,
-                        c, sagasPerTrial, contTrials, sharedFunds, sharedStock);
-                ContentionSummary prot = runSharedContentionSuite(cluster, MutantConfig.Mode.VERIFIED,
-                        c, sagasPerTrial, contTrials, sharedFunds, sharedStock);
+            for (String pattern : patterns) {
+                System.out.println("  -- Pattern: " + pattern + " --");
+                for (int c : contLevels) {
+                    ContentionSummary base = runSharedContentionSuite(cluster, MutantConfig.Mode.BASELINE_UNPROTECTED,
+                            pattern, c, sagasPerTrial, contTrials);
+                    ContentionSummary prot = runSharedContentionSuite(cluster, MutantConfig.Mode.VERIFIED,
+                            pattern, c, sagasPerTrial, contTrials);
 
-                contCsv.append(String.format(Locale.US,
-                        "%d,Unprotected,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
-                        c, contTrials, sagasPerTrial * contTrials, base.expectedMaxCommits,
-                        base.actualCommits, base.abortedSagas, base.oversellCommits,
-                        base.conservationViolations, base.anomalyTrials, contTrials,
-                        base.meanMs, base.p95Ms, base.throughputTxPerSec));
-                contCsv.append(String.format(Locale.US,
-                        "%d,ResourceLock,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
-                        c, contTrials, sagasPerTrial * contTrials, prot.expectedMaxCommits,
-                        prot.actualCommits, prot.abortedSagas, prot.oversellCommits,
-                        prot.conservationViolations, prot.anomalyTrials, contTrials,
-                        prot.meanMs, prot.p95Ms, prot.throughputTxPerSec));
+                    contCsv.append(String.format(Locale.US,
+                            "%s,%d,Unprotected,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
+                            pattern, c, contTrials, sagasPerTrial * contTrials, base.expectedMaxCommits,
+                            base.actualCommits, base.abortedSagas, base.oversellCommits,
+                            base.conservationViolations, base.anomalyTrials, contTrials,
+                            base.meanMs, base.p95Ms, base.throughputTxPerSec));
+                    contCsv.append(String.format(Locale.US,
+                            "%s,%d,PerEntityLock,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
+                            pattern, c, contTrials, sagasPerTrial * contTrials, prot.expectedMaxCommits,
+                            prot.actualCommits, prot.abortedSagas, prot.oversellCommits,
+                            prot.conservationViolations, prot.anomalyTrials, contTrials,
+                            prot.meanMs, prot.p95Ms, prot.throughputTxPerSec));
 
-                System.out.printf(Locale.US,
-                        "  C=%2d | Unprotected: commits=%2d/%2d oversell=%2d anomTrials=%d/%d mean=%6.3fms %6.1f tx/s | ResourceLock: commits=%2d/%2d oversell=%2d anomTrials=%d/%d mean=%6.3fms %6.1f tx/s%n",
-                        c, base.actualCommits, base.expectedMaxCommits, base.oversellCommits, base.anomalyTrials, contTrials, base.meanMs, base.throughputTxPerSec,
-                        prot.actualCommits, prot.expectedMaxCommits, prot.oversellCommits, prot.anomalyTrials, contTrials, prot.meanMs, prot.throughputTxPerSec);
-                if (prot.oversellCommits != 0 || prot.conservationViolations != 0 || prot.anomalyTrials != 0) {
-                    throw new AssertionError("Resource-keyed Semantic Lock failed shared-resource contention test at C=" + c);
+                    System.out.printf(Locale.US,
+                            "    C=%2d | Unprotected: commits=%2d/%2d excess=%2d anomTrials=%d/%d mean=%6.3fms %6.1f tx/s | PerEntityLock: commits=%2d/%2d excess=%2d anomTrials=%d/%d mean=%6.3fms %6.1f tx/s%n",
+                            c, base.actualCommits, base.expectedMaxCommits, base.oversellCommits, base.anomalyTrials, contTrials, base.meanMs, base.throughputTxPerSec,
+                            prot.actualCommits, prot.expectedMaxCommits, prot.oversellCommits, prot.anomalyTrials, contTrials, prot.meanMs, prot.throughputTxPerSec);
+                    if (prot.oversellCommits != 0 || prot.conservationViolations != 0 || prot.anomalyTrials != 0) {
+                        throw new AssertionError("Per-entity Semantic Lock failed shared-resource contention test for " + pattern + " at C=" + c);
+                    }
                 }
             }
             Files.writeString(resultsDir.resolve("shared_resource_contention.csv"), contCsv.toString(), StandardCharsets.UTF_8);
@@ -413,6 +416,127 @@ public final class ExperimentRunner {
             o.t5ShipOrder();
             o.t6FinalizeInventoryCommit();
             return ORACLE.verifyTransition("restart_committed", o.startSaga(), false);
+        }));
+
+        // --- Regression Tests for Retry-on-200, Lost-Response Reserve Idempotency, and Per-Entity Locking ---
+        out.add(runCase("TC_R01", "T+", "retryCapture() when PaymentService returns HTTP 200 -> step=4", () -> {
+            SagaOrchestrator o = freshOrchestrator(cluster, cfg, "r01-" + cfg.mode.id);
+            List<String> errs = new ArrayList<>();
+            errs.addAll(ORACLE.verifyTransition("start_saga", o.startSaga(), true));
+            errs.addAll(ORACLE.verifyTransition("T1", o.t1CreateOrder(), true));
+            errs.addAll(ORACLE.verifyTransition("T2", o.t2ProcessPayment(), true));
+            errs.addAll(ORACLE.verifyTransition("T3", o.t3ReserveInventoryPivot(), true));
+            // No failure injected -> PaymentService returns HTTP 200 immediately on retryCapture()
+            errs.addAll(ORACLE.verifyTransition("retry_capture_200", o.retryCapture(), true));
+            if (o.observeState().step != 4) {
+                errs.add("Expected step=4 after HTTP 200 on retryCapture(), got step=" + o.observeState().step);
+            }
+            errs.addAll(ORACLE.verifyTransition("T5", o.t5ShipOrder(), true));
+            errs.addAll(ORACLE.verifyTransition("T6", o.t6FinalizeInventoryCommit(), true));
+            return errs;
+        }));
+
+        out.add(runCase("TC_R02", "T+", "retryFinalizeInventory() when Inventory returns HTTP 200 -> COMMITTED", () -> {
+            SagaOrchestrator o = freshOrchestrator(cluster, cfg, "r02-" + cfg.mode.id);
+            List<String> errs = new ArrayList<>();
+            errs.addAll(ORACLE.verifyTransition("start_saga", o.startSaga(), true));
+            errs.addAll(ORACLE.verifyTransition("T1", o.t1CreateOrder(), true));
+            errs.addAll(ORACLE.verifyTransition("T2", o.t2ProcessPayment(), true));
+            errs.addAll(ORACLE.verifyTransition("T3", o.t3ReserveInventoryPivot(), true));
+            errs.addAll(ORACLE.verifyTransition("T4", o.t4CapturePayment(), true));
+            errs.addAll(ORACLE.verifyTransition("T5", o.t5ShipOrder(), true));
+            // No failure injected -> InventoryService returns HTTP 200 immediately on retryFinalizeInventory()
+            errs.addAll(ORACLE.verifyTransition("retry_finalize_200", o.retryFinalizeInventory(), true));
+            SagaState fin = o.observeState();
+            if (fin.status != SagaState.Status.COMMITTED || fin.step != 6) {
+                errs.add("Expected COMMITTED & step=6 after HTTP 200 on retryFinalizeInventory(), got " + fin);
+            }
+            return errs;
+        }));
+
+        out.add(runCase("TC_R03", "T+", "T3 /inventory/reserve lost-response retry is idempotent (stockReserved=2)", () -> {
+            String sid = "r03-" + cfg.mode.id;
+            SagaOrchestrator o = freshOrchestrator(cluster, cfg, sid);
+            List<String> errs = new ArrayList<>();
+            errs.addAll(ORACLE.verifyTransition("start_saga", o.startSaga(), true));
+            errs.addAll(ORACLE.verifyTransition("T1", o.t1CreateOrder(), true));
+            errs.addAll(ORACLE.verifyTransition("T2", o.t2ProcessPayment(), true));
+            // Simulate lost response: first HTTP POST /inventory/reserve commits locally on InventoryService,
+            // but reply never reaches orchestrator (orchestrator remains at step=2)
+            java.net.http.HttpRequest lostReq = java.net.http.HttpRequest.newBuilder()
+                    .uri(java.net.URI.create(cluster.inventoryBaseUrl()
+                            + "/inventory/reserve?sagaId=" + sid
+                            + "&productId=" + sid
+                            + "&idemKey=reserve-" + sid
+                            + "&qty=" + ORDER_QTY
+                            + "&idempotent=" + cfg.idempotencyEnabled()))
+                    .timeout(Duration.ofSeconds(5))
+                    .POST(java.net.http.HttpRequest.BodyPublishers.noBody())
+                    .build();
+            SHARED_HTTP.send(lostReq, java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            // Orchestrator retries T3_reserve_inventory_pivot with the same idemKey
+            errs.addAll(ORACLE.verifyTransition("T3_resend_after_lost_reply", o.t3ReserveInventoryPivot(), true));
+            SagaState st3 = o.observeState();
+            if (st3.stockReserved != ORDER_QTY || st3.stockAvailable != INITIAL_STOCK - ORDER_QTY) {
+                errs.add("Expected idempotent reserve (reserved=" + ORDER_QTY + "), got " + st3);
+            }
+            errs.addAll(ORACLE.verifyTransition("T4", o.t4CapturePayment(), true));
+            errs.addAll(ORACLE.verifyTransition("T5", o.t5ShipOrder(), true));
+            errs.addAll(ORACLE.verifyTransition("T6", o.t6FinalizeInventoryCommit(), true));
+            return errs;
+        }));
+
+        out.add(runCase("TC_R04", "T-", "Per-entity lock blocks same-account / different-product concurrent Saga", () -> {
+            String acct = "r04-acct-" + cfg.mode.id;
+            String prodA = "r04-prodA-" + cfg.mode.id;
+            String prodB = "r04-prodB-" + cfg.mode.id;
+            cluster.initAccount(acct, INITIAL_FUNDS);
+            cluster.initProduct(prodA, INITIAL_STOCK);
+            cluster.initProduct(prodB, INITIAL_STOCK);
+            SagaOrchestrator s1 = new SagaOrchestrator(
+                    cluster, SHARED_HTTP, cfg, "r04-s1-" + cfg.mode.id, acct, prodA, false,
+                    INITIAL_FUNDS, INITIAL_STOCK, ORDER_PRICE, ORDER_QTY, MAX_RETRIES, MAX_BG_TX, MAX_DUP_MSGS, false, 3, false);
+            SagaOrchestrator s2 = new SagaOrchestrator(
+                    cluster, SHARED_HTTP, cfg, "r04-s2-" + cfg.mode.id, acct, prodB, false,
+                    INITIAL_FUNDS, INITIAL_STOCK, ORDER_PRICE, ORDER_QTY, MAX_RETRIES, MAX_BG_TX, MAX_DUP_MSGS, false, 3, false);
+            List<String> errs = new ArrayList<>();
+            errs.addAll(ORACLE.verifyTransition("s1_start", s1.startSaga(), true));
+            // s2 shares acct but uses prodB -> must be rejected with HTTP 423 while s1 holds acct lock
+            SagaOrchestrator.EventResult r2 = s2.startSaga();
+            if (r2.accepted || r2.httpCode != 423) {
+                errs.add("Expected s2 blocked with HTTP 423 on shared accountId, got accepted=" + r2.accepted + " code=" + r2.httpCode);
+            }
+            s1.failAtOrder();
+            // After s1 releases lock, s2 can start cleanly
+            errs.addAll(ORACLE.verifyTransition("s2_start_after_release", s2.startSaga(), true));
+            s2.failAtOrder();
+            return errs;
+        }));
+
+        out.add(runCase("TC_R05", "T-", "Per-entity lock blocks different-account / same-product concurrent Saga", () -> {
+            String acctA = "r05-acctA-" + cfg.mode.id;
+            String acctB = "r05-acctB-" + cfg.mode.id;
+            String prod = "r05-prod-" + cfg.mode.id;
+            cluster.initAccount(acctA, INITIAL_FUNDS);
+            cluster.initAccount(acctB, INITIAL_FUNDS);
+            cluster.initProduct(prod, INITIAL_STOCK);
+            SagaOrchestrator s1 = new SagaOrchestrator(
+                    cluster, SHARED_HTTP, cfg, "r05-s1-" + cfg.mode.id, acctA, prod, false,
+                    INITIAL_FUNDS, INITIAL_STOCK, ORDER_PRICE, ORDER_QTY, MAX_RETRIES, MAX_BG_TX, MAX_DUP_MSGS, false, 3, false);
+            SagaOrchestrator s2 = new SagaOrchestrator(
+                    cluster, SHARED_HTTP, cfg, "r05-s2-" + cfg.mode.id, acctB, prod, false,
+                    INITIAL_FUNDS, INITIAL_STOCK, ORDER_PRICE, ORDER_QTY, MAX_RETRIES, MAX_BG_TX, MAX_DUP_MSGS, false, 3, false);
+            List<String> errs = new ArrayList<>();
+            errs.addAll(ORACLE.verifyTransition("s1_start", s1.startSaga(), true));
+            // s2 uses acctB but shares prod -> must be rejected with HTTP 423 while s1 holds prod lock
+            SagaOrchestrator.EventResult r2 = s2.startSaga();
+            if (r2.accepted || r2.httpCode != 423) {
+                errs.add("Expected s2 blocked with HTTP 423 on shared productId, got accepted=" + r2.accepted + " code=" + r2.httpCode);
+            }
+            s1.failAtOrder();
+            errs.addAll(ORACLE.verifyTransition("s2_start_after_release", s2.startSaga(), true));
+            s2.failAtOrder();
+            return errs;
         }));
 
         return out;
@@ -648,13 +772,16 @@ public final class ExperimentRunner {
     private static ContentionSummary runSharedContentionSuite(
             MicroserviceCluster cluster,
             MutantConfig.Mode mode,
+            String pattern,
             int concurrency,
             int sagasPerTrial,
-            int trials,
-            int sharedFunds,
-            int sharedStock) throws Exception {
+            int trials) throws Exception {
 
-        int maxCommitsPerTrial = Math.min(sharedFunds / ORDER_PRICE, sharedStock / ORDER_QTY);
+        // Configure scarce shared resource so max valid commits = exactly 10 per trial (50 across 5 trials)
+        int maxCommitsPerTrial = 10;
+        int sharedFunds = "same_acct_diff_prod".equals(pattern) ? (maxCommitsPerTrial * ORDER_PRICE) : (sagasPerTrial * ORDER_PRICE);
+        int sharedStock = "same_acct_diff_prod".equals(pattern) ? (sagasPerTrial * ORDER_QTY) : (maxCommitsPerTrial * ORDER_QTY);
+
         int totalCommits = 0;
         int totalAborts = 0;
         int totalOversell = 0;
@@ -667,9 +794,16 @@ public final class ExperimentRunner {
 
         for (int t = 0; t < trials; t++) {
             final int trialIdx = t;
-            String acctId = "shared-acct-" + mode.id + "-c" + concurrency + "-t" + trialIdx;
-            String prodId = "shared-prod-" + mode.id + "-c" + concurrency + "-t" + trialIdx;
-            cluster.initSharedResources(acctId, sharedFunds, prodId, sharedStock);
+            String sharedAcct = pattern + "-acct-" + mode.id + "-c" + concurrency + "-t" + trialIdx;
+            String sharedProd = pattern + "-prod-" + mode.id + "-c" + concurrency + "-t" + trialIdx;
+            cluster.initSharedResources(sharedAcct, sharedFunds, sharedProd, sharedStock);
+            for (int i = 0; i < sagasPerTrial; i++) {
+                if ("same_acct_diff_prod".equals(pattern)) {
+                    cluster.initProduct(sharedProd + "-p" + i, sharedStock);
+                } else if ("diff_acct_same_prod".equals(pattern)) {
+                    cluster.initAccount(sharedAcct + "-a" + i, sharedFunds);
+                }
+            }
 
             ExecutorService pool = Executors.newFixedThreadPool(concurrency);
             CountDownLatch startGate = new CountDownLatch(1);
@@ -680,6 +814,8 @@ public final class ExperimentRunner {
 
             for (int i = 0; i < sagasPerTrial; i++) {
                 final int idx = i;
+                final String acctId = "diff_acct_same_prod".equals(pattern) ? (sharedAcct + "-a" + idx) : sharedAcct;
+                final String prodId = "same_acct_diff_prod".equals(pattern) ? (sharedProd + "-p" + idx) : sharedProd;
                 futures.add(pool.submit(() -> {
                     try {
                         startGate.await();
@@ -689,21 +825,18 @@ public final class ExperimentRunner {
                     }
                     long t0 = System.nanoTime();
                     try {
-                        String sid = "cont-" + mode.id + "-c" + concurrency + "-t" + trialIdx + "-s" + idx;
+                        String sid = pattern + "-" + mode.id + "-c" + concurrency + "-t" + trialIdx + "-s" + idx;
                         SagaOrchestrator o = new SagaOrchestrator(
                                 cluster, SHARED_HTTP, cfg, sid, acctId, prodId, false,
                                 sharedFunds, sharedStock, ORDER_PRICE, ORDER_QTY,
                                 MAX_RETRIES, MAX_BG_TX, MAX_DUP_MSGS, false, 3, false);
 
-                        // Acquire resource-keyed Semantic Lock (retries on HTTP 423 when Verified;
-                        // bypasses lock when Unprotected Baseline)
                         while (true) {
                             SagaOrchestrator.EventResult sr = o.startSaga();
                             if (sr.accepted) break;
                             Thread.onSpinWait();
                         }
 
-                        // Check shared balance and stock availability
                         int availBal = o.queryAccountBalance();
                         int availStock = o.queryProductStock();
                         if (availBal < ORDER_PRICE || availStock < ORDER_QTY) {
@@ -734,26 +867,31 @@ public final class ExperimentRunner {
             double wallSec = (System.nanoTime() - wallStart) / 1_000_000_000.0;
             pool.shutdownNow();
 
-            MicroserviceCluster.PaymentRow pay = cluster.paymentRow(acctId);
-            MicroserviceCluster.InventoryRow inv = cluster.inventoryRow(prodId);
             int commits = trialCommits.get();
             int aborts = trialAborts.get();
             totalCommits += commits;
             totalAborts += aborts;
 
-            int oversell = Math.max(0, commits - maxCommitsPerTrial);
-            totalOversell += oversell;
+            int excess = Math.max(0, commits - maxCommitsPerTrial);
+            totalOversell += excess;
 
-            boolean fundsConserved = (pay.userBalance + pay.heldFunds + pay.paidFunds == sharedFunds)
-                    && pay.userBalance >= 0 && pay.heldFunds == 0
-                    && pay.paidFunds == commits * ORDER_PRICE;
-            boolean stockConserved = (inv.stockAvailable + inv.stockReserved + inv.stockSold == sharedStock)
-                    && inv.stockAvailable >= 0 && inv.stockReserved == 0
-                    && inv.stockSold == commits * ORDER_QTY;
-            if (!fundsConserved || !stockConserved) {
+            boolean conserved = true;
+            if (!"diff_acct_same_prod".equals(pattern)) {
+                MicroserviceCluster.PaymentRow pay = cluster.paymentRow(sharedAcct);
+                conserved &= (pay.userBalance + pay.heldFunds + pay.paidFunds == sharedFunds)
+                        && pay.userBalance >= 0 && pay.heldFunds == 0
+                        && pay.paidFunds == commits * ORDER_PRICE;
+            }
+            if (!"same_acct_diff_prod".equals(pattern)) {
+                MicroserviceCluster.InventoryRow inv = cluster.inventoryRow(sharedProd);
+                conserved &= (inv.stockAvailable + inv.stockReserved + inv.stockSold == sharedStock)
+                        && inv.stockAvailable >= 0 && inv.stockReserved == 0
+                        && inv.stockSold == commits * ORDER_QTY;
+            }
+            if (!conserved) {
                 totalConservationViol++;
             }
-            if (oversell > 0 || !fundsConserved || !stockConserved) {
+            if (excess > 0 || !conserved) {
                 anomalyTrials++;
             }
 

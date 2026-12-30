@@ -1,4 +1,4 @@
-# Case Study 3: Healthcare Insurance Claim Settlement Saga
+# Case Study 3: Healthcare Insurance Claim Settlement Saga (5-step single-service decomposition)
 PREFIX = ClaimSaga
 TITLE = Healthcare Claim Settlement Saga
 PRIMARY_RESOURCE = INITIAL_POOL_BUDGET
@@ -18,4 +18,5 @@ MAX_DUP_MSGS = 2
 STEP 1 | IntakeService | COMPENSATABLE | T1_register_claim | C1_void_claim | fail_at_intake | SYNC
 STEP 2 | EscrowService | COMPENSATABLE | T2_allocate_payout | C2_release_payout | fail_at_allocation | ASYNC
 STEP 3 | AdjudicationService | PIVOT | T3_approve_claim_pivot | - | fail_at_adjudication | SYNC
-STEP 4 | DisbursementService | RETRIABLE | T4_transfer_funds_commit | - | retry_transfer | SYNC
+STEP 4 | EscrowService | RETRIABLE | T4_settle_payout | - | retry_settle_payout | SYNC
+STEP 5 | DisbursementService | RETRIABLE | T5_finalize_claim_commit | - | retry_transfer | SYNC

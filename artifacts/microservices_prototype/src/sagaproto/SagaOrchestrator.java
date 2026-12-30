@@ -142,9 +142,9 @@ public final class SagaOrchestrator {
         this.sagaId = sagaId;
         this.accountId = accountId;
         this.productId = productId;
-        this.resourceKey = accountId.equals(sagaId) && productId.equals(sagaId)
-                ? sagaId
-                : (accountId + ":" + productId);
+        // Per-entity canonical lock keys so same-account/diff-product and diff-account/same-product
+        // properly serialize on the shared entity while disjoint Sagas run concurrently
+        this.resourceKey = "acct:" + accountId + ",prod:" + productId;
         this.initialFunds = initialFunds;
         this.initialStock = initialStock;
         this.orderPrice = orderPrice;
@@ -210,7 +210,7 @@ public final class SagaOrchestrator {
             if (config.semanticLockEnabled()) {
                 HttpResponse<String> lockResp = post(cluster.orderBaseUrl()
                         + "/lock/acquire?sagaId=" + sagaId
-                        + "&resourceKey=" + resourceKey
+                        + "&keys=" + resourceKey
                         + "&owner=" + sagaId);
                 if (lockResp.statusCode() != 200) {
                     return rejectUnlocked(before, lockResp.statusCode(), "Resource Semantic Lock busy: " + lockResp.body());
@@ -306,7 +306,7 @@ public final class SagaOrchestrator {
         }
     }
 
-    /** Step 3 — PIVOT (InventoryService ONLY): Reserve stock. No cross-service call! */
+    /** Step 3 — PIVOT (InventoryService ONLY): Reserve stock (Idempotent against lost responses). */
     public EventResult t3ReserveInventoryPivot() throws IOException, InterruptedException {
         orchestratorLock.lock();
         try {
@@ -318,7 +318,9 @@ public final class SagaOrchestrator {
             HttpResponse<String> invResp = post(cluster.inventoryBaseUrl()
                     + "/inventory/reserve?sagaId=" + sagaId
                     + "&productId=" + productId
-                    + "&qty=" + orderQty);
+                    + "&idemKey=reserve-" + sagaId
+                    + "&qty=" + orderQty
+                    + "&idempotent=" + config.idempotencyEnabled());
             if (invResp.statusCode() != 200) {
                 return rejectUnlocked(before, invResp.statusCode(), "InventoryService pivot failed: " + invResp.body());
             }
@@ -341,14 +343,19 @@ public final class SagaOrchestrator {
             if (retryCount >= maxRetries) {
                 return rejectUnlocked(before, 429, "Guard failed: retry_count >= MAX_RETRIES");
             }
-            post(cluster.paymentBaseUrl()
+            HttpResponse<String> payResp = post(cluster.paymentBaseUrl()
                     + "/payment/capture?sagaId=" + sagaId
                     + "&accountId=" + accountId
                     + "&idemKey=capture-" + sagaId
                     + "&amount=" + orderPrice
                     + "&idempotent=" + config.idempotencyEnabled());
+            if (payResp.statusCode() == 200) {
+                // Service succeeded on retry: transition to Event-B T4_capture_payment post-state
+                step = 4;
+                return new EventResult(true, 200, "T4_CAPTURED_ON_RETRY", before, snapshotUnlocked());
+            }
             retryCount++;
-            return new EventResult(true, 200, "CAPTURE_RETRIED", before, snapshotUnlocked());
+            return new EventResult(true, payResp.statusCode(), "CAPTURE_RETRIED", before, snapshotUnlocked());
         } finally {
             orchestratorLock.unlock();
         }
@@ -390,12 +397,17 @@ public final class SagaOrchestrator {
             if (retryCount >= maxRetries) {
                 return rejectUnlocked(before, 429, "Guard failed: retry_count >= MAX_RETRIES");
             }
-            post(cluster.shippingBaseUrl()
+            HttpResponse<String> shipResp = post(cluster.shippingBaseUrl()
                     + "/shipping/ship?sagaId=" + sagaId
                     + "&idemKey=ship-" + sagaId
                     + "&idempotent=" + config.idempotencyEnabled());
+            if (shipResp.statusCode() == 200) {
+                // Service succeeded on retry: transition to Event-B T5_ship_order post-state
+                step = 5;
+                return new EventResult(true, 200, "T5_SHIPPED_ON_RETRY", before, snapshotUnlocked());
+            }
             retryCount++;
-            return new EventResult(true, 200, "SHIP_RETRIED", before, snapshotUnlocked());
+            return new EventResult(true, shipResp.statusCode(), "SHIP_RETRIED", before, snapshotUnlocked());
         } finally {
             orchestratorLock.unlock();
         }
@@ -435,14 +447,27 @@ public final class SagaOrchestrator {
             if (retryCount >= maxRetries) {
                 return rejectUnlocked(before, 429, "Guard failed: retry_count >= MAX_RETRIES");
             }
-            post(cluster.inventoryBaseUrl()
+            HttpResponse<String> invResp = post(cluster.inventoryBaseUrl()
                     + "/inventory/commit?sagaId=" + sagaId
                     + "&productId=" + productId
                     + "&idemKey=invcommit-" + sagaId
                     + "&qty=" + orderQty
                     + "&idempotent=" + config.idempotencyEnabled());
+            if (invResp.statusCode() == 200) {
+                // Service succeeded on retry: release lock and transition to Event-B T6_finalize_inventory_commit post-state
+                if (config.semanticLockEnabled()) {
+                    post(cluster.orderBaseUrl()
+                            + "/lock/release?sagaId=" + sagaId
+                            + "&keys=" + resourceKey
+                            + "&owner=" + sagaId);
+                }
+                status = SagaState.Status.COMMITTED;
+                step = 6;
+                semLock = false;
+                return new EventResult(true, 200, "T6_COMMITTED_ON_RETRY", before, snapshotUnlocked());
+            }
             retryCount++;
-            return new EventResult(true, 200, "INV_COMMIT_RETRIED", before, snapshotUnlocked());
+            return new EventResult(true, invResp.statusCode(), "INV_COMMIT_RETRIED", before, snapshotUnlocked());
         } finally {
             orchestratorLock.unlock();
         }
@@ -468,7 +493,7 @@ public final class SagaOrchestrator {
             if (config.semanticLockEnabled()) {
                 post(cluster.orderBaseUrl()
                         + "/lock/release?sagaId=" + sagaId
-                        + "&resourceKey=" + resourceKey
+                        + "&keys=" + resourceKey
                         + "&owner=" + sagaId);
             }
             status = SagaState.Status.COMMITTED;
@@ -491,7 +516,7 @@ public final class SagaOrchestrator {
             if (config.semanticLockEnabled()) {
                 post(cluster.orderBaseUrl()
                         + "/lock/release?sagaId=" + sagaId
-                        + "&resourceKey=" + resourceKey
+                        + "&keys=" + resourceKey
                         + "&owner=" + sagaId);
             }
             status = SagaState.Status.ABORTED;
@@ -612,7 +637,7 @@ public final class SagaOrchestrator {
             if (config.semanticLockEnabled()) {
                 post(cluster.orderBaseUrl()
                         + "/lock/release?sagaId=" + sagaId
-                        + "&resourceKey=" + resourceKey
+                        + "&keys=" + resourceKey
                         + "&owner=" + sagaId);
             }
             status = SagaState.Status.ABORTED;

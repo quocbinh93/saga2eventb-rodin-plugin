@@ -48,6 +48,7 @@ public final class MicroserviceCluster implements AutoCloseable {
         public int stockAvailable;
         public int stockReserved;
         public int stockSold;
+        public final Set<String> processedReserveKeys = ConcurrentHashMap.newKeySet();
         public final Set<String> processedCommitKeys = ConcurrentHashMap.newKeySet();
 
         public InventoryRow(int initialStock) {
@@ -119,13 +120,35 @@ public final class MicroserviceCluster implements AutoCloseable {
         captureFailuresBySaga.put(sagaId, new AtomicInteger(0));
         shipFailuresBySaga.put(sagaId, new AtomicInteger(0));
         invCommitFailuresBySaga.put(sagaId, new AtomicInteger(0));
-        resourceLocks.remove(sagaId);
+        synchronized (resourceLocks) {
+            resourceLocks.remove(sagaId);
+            resourceLocks.remove("acct:" + sagaId);
+            resourceLocks.remove("prod:" + sagaId);
+        }
     }
 
     public void initSharedResources(String accountId, int funds, String productId, int stock) {
         paymentDb.put(accountId, new PaymentRow(funds));
         inventoryDb.put(productId, new InventoryRow(stock));
-        resourceLocks.remove(accountId + ":" + productId);
+        synchronized (resourceLocks) {
+            resourceLocks.remove(accountId + ":" + productId);
+            resourceLocks.remove("acct:" + accountId);
+            resourceLocks.remove("prod:" + productId);
+        }
+    }
+
+    public void initAccount(String accountId, int funds) {
+        paymentDb.put(accountId, new PaymentRow(funds));
+        synchronized (resourceLocks) {
+            resourceLocks.remove("acct:" + accountId);
+        }
+    }
+
+    public void initProduct(String productId, int stock) {
+        inventoryDb.put(productId, new InventoryRow(stock));
+        synchronized (resourceLocks) {
+            resourceLocks.remove("prod:" + productId);
+        }
     }
 
     public void setTransientReserveFailures(String sagaId, int count) {
@@ -165,25 +188,47 @@ public final class MicroserviceCluster implements AutoCloseable {
             orderDb.put(sagaId, "CANCELLED");
             send(ex, 200, "ORDER_CANCELLED");
         });
-        // Real atomic resource-keyed Semantic Lock endpoint
+        // Atomic per-entity canonical-order Semantic Lock endpoint (deadlock-free all-or-nothing)
         orderServer.createContext("/lock/acquire", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
-            String resourceKey = q.getOrDefault("resourceKey", sagaId);
             String owner = q.getOrDefault("owner", sagaId);
-            String existing = resourceLocks.putIfAbsent(resourceKey, owner);
-            if (existing == null || existing.equals(owner)) {
-                send(ex, 200, "LOCK_ACQUIRED");
-            } else {
-                send(ex, 423, "LOCK_HELD_BY_" + existing);
+            String keysParam = q.getOrDefault("keys", q.getOrDefault("resourceKey", sagaId));
+            String[] keys = keysParam.split(",");
+            java.util.Arrays.sort(keys);
+            synchronized (resourceLocks) {
+                for (String k : keys) {
+                    String trimmed = k.trim();
+                    if (trimmed.isEmpty()) continue;
+                    String existing = resourceLocks.get(trimmed);
+                    if (existing != null && !existing.equals(owner)) {
+                        send(ex, 423, "LOCK_HELD_ON_" + trimmed + "_BY_" + existing);
+                        return;
+                    }
+                }
+                for (String k : keys) {
+                    String trimmed = k.trim();
+                    if (!trimmed.isEmpty()) {
+                        resourceLocks.put(trimmed, owner);
+                    }
+                }
             }
+            send(ex, 200, "LOCK_ACQUIRED");
         });
         orderServer.createContext("/lock/release", ex -> {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
-            String resourceKey = q.getOrDefault("resourceKey", sagaId);
             String owner = q.getOrDefault("owner", sagaId);
-            resourceLocks.remove(resourceKey, owner);
+            String keysParam = q.getOrDefault("keys", q.getOrDefault("resourceKey", sagaId));
+            String[] keys = keysParam.split(",");
+            synchronized (resourceLocks) {
+                for (String k : keys) {
+                    String trimmed = k.trim();
+                    if (!trimmed.isEmpty()) {
+                        resourceLocks.remove(trimmed, owner);
+                    }
+                }
+            }
             send(ex, 200, "LOCK_RELEASED");
         });
         orderServer.createContext("/order/par-branch", ex -> {
@@ -304,7 +349,9 @@ public final class MicroserviceCluster implements AutoCloseable {
             Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
             String sagaId = q.getOrDefault("sagaId", "default");
             String productId = q.getOrDefault("productId", sagaId);
+            String key = q.getOrDefault("idemKey", "reserve-" + sagaId);
             int qty = Integer.parseInt(q.getOrDefault("qty", "2"));
+            boolean checkIdem = Boolean.parseBoolean(q.getOrDefault("idempotent", "true"));
 
             AtomicInteger rem = reserveFailuresBySaga.computeIfAbsent(sagaId, k -> new AtomicInteger(0));
             if (rem.getAndUpdate(v -> v > 0 ? v - 1 : 0) > 0) {
@@ -313,8 +360,15 @@ public final class MicroserviceCluster implements AutoCloseable {
             }
             InventoryRow row = inventoryRow(productId);
             synchronized (row) {
+                if (checkIdem && row.processedReserveKeys.contains(key)) {
+                    send(ex, 200, "RESERVE_DUPLICATE_IGNORED");
+                    return;
+                }
                 row.stockAvailable -= qty;
                 row.stockReserved += qty;
+                if (checkIdem) {
+                    row.processedReserveKeys.add(key);
+                }
                 send(ex, 200, "STOCK_RESERVED");
             }
         });

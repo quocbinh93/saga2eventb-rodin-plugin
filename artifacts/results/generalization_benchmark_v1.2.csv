@@ -1,0 +1,15 @@
+Benchmark,SourceFile,DetectedFormat,Steps_N,Comp_k,Pivot_p,Retriable_m,Timeout_Max,Parallel_Fork,GenTime_ms,EventB_LoC,Invariants,Events,Rodin_XML_Files,XML_Valid
+"Apache Seata (Inventory-Balance)","apache_seata_reduce_inventory_balance.json","APACHE_SEATA_JSON",4,1,2,2,0,false,60.85,822,50,58,7,true
+"AWS Step Functions (Trip ASL)","aws_step_functions_saga_pattern.asl.yaml","AWS_STEP_FUNCTIONS_ASL",4,1,2,2,4,true,10.64,1086,56,78,7,true
+"Camunda BPMN 2.0 (Trip XML)","camunda_trip_booking.bpmn","CAMUNDA_BPMN_XML",4,1,2,2,0,false,7.11,822,50,58,7,true
+"Camunda Java DSL (Trip)","camunda_TripBookingSaga.java","JAVA_SAGA_DSL",4,1,2,2,0,false,5.76,822,50,58,7,true
+"Eventuate FTGO (Food Delivery)","ftgo_eventuate_CreateOrderSaga.java","JAVA_SAGA_DSL",5,2,3,2,0,false,4.97,933,51,70,7,true
+"Eventuate Tram (Customers-Orders)","eventuate_customers_orders_CreateOrderSaga.java","JAVA_SAGA_DSL",4,1,2,2,0,false,6.72,822,50,58,7,true
+"Netflix/Orkes Conductor (Cab)","orkes_conductor_cab_booking.json","ORKES_CONDUCTOR_JSON",5,1,2,3,4,true,5.82,1160,57,86,7,true
+"Temporal Java (Money Transfer)","temporal_money_transfer_AccountTransferWorkflowImpl.java","JAVA_SAGA_DSL",4,1,2,2,4,false,4.94,961,51,70,7,true
+"DTM Go (HTTP Saga Barrier)","dtm_http_saga_barrier.go","DTM_SAGA",4,1,2,2,0,false,4.50,822,50,58,7,true
+"WildFly MicroProfile LRA","wildfly_microprofile_LRAParticipant1.java","MICROPROFILE_LRA",4,1,2,2,0,false,7.47,822,50,58,7,true
+"Apache KIE SonataFlow (CNCF SW)","sonataflow_order_saga.sw.json","CNCF_SERVERLESS_WORKFLOW",4,1,2,2,0,false,2.95,822,50,58,7,true
+"Domain 1: E-Commerce Order (.saga)","ecommerce_order_saga.saga","NATIVE_SAGA",6,2,3,3,0,false,2.32,1007,52,78,7,true
+"Domain 2: Travel Booking (.saga)","travel_booking_saga.saga","NATIVE_SAGA",5,2,3,2,0,false,3.48,933,51,70,7,true
+"Domain 3: Healthcare Claim (.saga)","healthcare_claim_saga.saga","NATIVE_SAGA",5,2,3,2,0,false,3.43,933,51,70,7,true

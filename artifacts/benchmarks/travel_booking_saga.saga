@@ -1,4 +1,4 @@
-# Case Study 2: Travel Booking Distributed Saga (Flight, Payment, Hotel-Pivot, Ticket)
+# Case Study 2: Travel Booking Distributed Saga (5-step single-service decomposition)
 PREFIX = TravelSaga
 TITLE = Travel Booking Distributed Saga
 PRIMARY_RESOURCE = INITIAL_CREDIT
@@ -18,4 +18,5 @@ MAX_DUP_MSGS = 2
 STEP 1 | FlightService | COMPENSATABLE | T1_hold_flight | C1_release_flight | fail_at_flight | SYNC
 STEP 2 | BillingService | COMPENSATABLE | T2_charge_card | C2_refund_card | fail_at_billing | ASYNC
 STEP 3 | HotelService | PIVOT | T3_confirm_hotel_pivot | - | fail_at_hotel | SYNC
-STEP 4 | TicketService | RETRIABLE | T4_issue_itinerary_commit | - | retry_itinerary | SYNC
+STEP 4 | BillingService | RETRIABLE | T4_capture_card | - | retry_capture_card | SYNC
+STEP 5 | TicketService | RETRIABLE | T5_issue_itinerary_commit | - | retry_itinerary | SYNC

@@ -118,7 +118,7 @@ public final class BenchmarkSuiteRunner {
         scaleCsv.append("Steps_N,Comp_k,Retriable_m,Timeout_Enabled,Parallel_Enabled,GenTime_ms,EventB_LoC,Invariants,Events,Rodin_XML_Valid\n");
 
         System.out.println("\n=== PART 2: N-STEP SCALABILITY SWEEP (N=3..10, Timeout + Parallel) ===");
-        int[] nValues = { 3, 4, 5, 6, 8, 10 };
+        int[] nValues = { 4, 5, 6, 8, 10, 12 };
         for (int n : nValues) {
             SagaSpec s = buildSyntheticNStep(n, true, true);
             long t0 = System.nanoTime();
@@ -165,7 +165,7 @@ public final class BenchmarkSuiteRunner {
         s.parallelBranchA = "branch_a";
         s.parallelBranchB = "branch_b";
 
-        int k = Math.max(1, n - 2); // k compensatable, 1 pivot at k+1, 1 retriable at n (or split for large n)
+        int k = Math.max(1, n - 3); // k compensatable, 1 pivot at k+1, m=2 retriable (strictly single-service)
         int piv = k + 1;
         for (int i = 1; i <= n; i++) {
             if (i < piv) {

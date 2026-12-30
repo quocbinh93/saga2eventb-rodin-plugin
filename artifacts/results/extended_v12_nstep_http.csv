@@ -1,5 +1,5 @@
 workflow,N,k_comp,p_pivot,m_retriable,timeout,parallel,scenarios_passed,total_transitions,invariant_violations,avg_commit_ms
-"Apache Seata (Inventory-Balance)",3,1,2,1,false,false,3/3,9,0,3.616
-"E-Commerce Order Saga (6-Step)",6,2,3,3,false,false,3/3,14,0,5.299
-"Orkes Conductor Cab Booking",5,3,4,1,true,true,3/3,22,0,5.271
-"Extended Multi-Service Saga",8,6,7,1,true,true,3/3,31,0,6.781
+"Apache Seata (Inventory-Balance)",3,1,2,1,false,false,3/3,9,0,3.634
+"E-Commerce Order Saga (6-Step)",6,2,3,3,false,false,3/3,14,0,5.068
+"Orkes Conductor Cab Booking",5,3,4,1,true,true,3/3,22,0,5.469
+"Extended Multi-Service Saga",8,6,7,1,true,true,3/3,31,0,7.123

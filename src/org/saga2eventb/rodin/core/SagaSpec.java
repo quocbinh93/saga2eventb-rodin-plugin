@@ -208,9 +208,9 @@ public final class SagaSpec {
         if (maxTimeout < 0) {
             throw new IllegalArgumentException("MAX_TIMEOUT must be >= 0 (0 disables timeout).");
         }
-        if (steps.size() < 3 || steps.size() > 16) {
+        if (steps.size() < 4 || steps.size() > 16) {
             throw new IllegalArgumentException(
-                    "General N-step Saga requires between 3 and 16 ordered steps (found " + steps.size() + ").");
+                    "Single-service N-step Saga requires between 4 and 16 ordered steps (found " + steps.size() + ").");
         }
         int compCount = 0;
         int pivotCount = 0;
@@ -248,9 +248,9 @@ public final class SagaSpec {
                 retriableCount++;
             }
         }
-        if (compCount < 1 || pivotCount != 1 || retriableCount < 1) {
+        if (compCount < 1 || pivotCount != 1 || retriableCount < 2) {
             throw new IllegalArgumentException(
-                    "Saga must have >= 1 COMPENSATABLE, exactly 1 PIVOT, and >= 1 RETRIABLE step (found comp="
+                    "Single-service Saga must have >= 1 COMPENSATABLE, exactly 1 PIVOT, and >= 2 RETRIABLE steps (found comp="
                             + compCount + ", pivot=" + pivotCount + ", retriable=" + retriableCount + ").");
         }
     }

@@ -499,15 +499,23 @@ public final class SagaCaseStudyImporter {
             activities.add(new RawActivity("create_request", "RequestService", "cancel_request"));
             activities.add(new RawActivity("process_payment", "PaymentService", "refund_payment"));
             activities.add(new RawActivity("reserve_resource", "ResourceService", null));
+            activities.add(new RawActivity("capture_payment", "PaymentService", null));
             activities.add(new RawActivity("finalize_commit", "FulfillmentService", null));
         } else if (raw.size() == 1) {
             activities.add(raw.get(0));
-            activities.add(new RawActivity("commit_resource", "ResourceService", null));
-            activities.add(new RawActivity("finalize_commit", "SettlementService", null));
+            activities.add(new RawActivity("reserve_resource", "ResourceService", null));
+            activities.add(new RawActivity("capture_settlement", "SettlementService", null));
+            activities.add(new RawActivity("finalize_commit", "FulfillmentService", null));
         } else if (raw.size() == 2) {
             activities.add(raw.get(0));
             activities.add(raw.get(1));
-            activities.add(new RawActivity("finalize_commit", "SettlementService", null));
+            activities.add(new RawActivity("capture_settlement", "SettlementService", null));
+            activities.add(new RawActivity("finalize_commit", "FulfillmentService", null));
+        } else if (raw.size() == 3) {
+            activities.add(raw.get(0));
+            activities.add(raw.get(1));
+            activities.add(raw.get(2));
+            activities.add(new RawActivity("finalize_commit", "FulfillmentService", null));
         } else {
             int limit = Math.min(raw.size(), 12);
             for (int i = 0; i < limit; i++) {
@@ -516,13 +524,13 @@ public final class SagaCaseStudyImporter {
         }
 
         int n = activities.size();
-        // Place pivot at step N-1 if N <= 4, or at step N-2 for 5+ step workflows (e.g. FTGO/Orkes)
-        int pivotPos = (n >= 5) ? (n - 1) : (n - 1);
-        // Heuristic: if an activity in [2..N-1] looks like authorize/deposit/assign/confirm_pivot, use it
-        for (int i = 1; i < n - 1; i++) {
+        // Guarantee m >= 2 retriable steps after pivot so pivot NEVER merges capture + reserve
+        int pivotPos = n - 2; // default: k = n-3 >= 1, p = n-2, m = 2
+        // Heuristic: if an activity in [2..N-2] looks like authorize/deposit/reserve/assign, use it
+        for (int i = 1; i < n - 2; i++) {
             String nm = activities.get(i).name.toLowerCase(Locale.ROOT);
             if (nm.contains("authorize") || nm.contains("deposit") || nm.contains("reserve") || nm.contains("assign")) {
-                pivotPos = i + 1; // 1-based
+                pivotPos = i + 1; // 1-based, guarantees n - pivotPos >= 2
                 break;
             }
         }
