@@ -1,6 +1,6 @@
 # Saga2Event-B Rodin Plugin (`org.saga2eventb.rodin` v1.2.0)
 
-End-to-end Eclipse/Rodin OSGi plugin that imports **real-world Microservices Saga workflows** across **10 industrial formats**, normalizes them into generalized **$N$-step** specifications ($N = 3\dots 16$) with optional **Discrete Logical Timeout (`MAX_TIMEOUT`)** and **2-branch Parallel Fork–Join barriers (`PARALLEL_FORK`)**, generates native Rodin **`.buc` / `.bum`** Event-B refinement models (`C0, M0 ⊑ M1 ⊑ M2 ⊑ M3, C_MC, M_MC`), and automatically runs Rodin's **Static Checker → Proof Obligation Generator (POG) → Auto-Prover**.
+End-to-end Eclipse/Rodin OSGi plugin that imports **real-world Microservices Saga workflows** across **10 industrial formats**, normalizes them into generalized single-service **$N$-step** specifications ($N = 4\dots 16$, with $k \ge 1$ compensatable, $1$ pivot, and $m \ge 2$ retriable steps) with optional **Discrete Logical Timeout (`MAX_TIMEOUT`)** and **2-branch Parallel Fork–Join barriers (`PARALLEL_FORK`)**, generates native Rodin **`.buc` / `.bum`** Event-B refinement models (`C0, M0 ⊑ M1 ⊑ M2 ⊑ M3, C_MC, M_MC`), and automatically runs Rodin's **Static Checker → Proof Obligation Generator (POG) → Auto-Prover**.
 
 ---
 
@@ -48,7 +48,7 @@ End-to-end Eclipse/Rodin OSGi plugin that imports **real-world Microservices Sag
 ---
 
 ## Using the Plugin Inside Rodin
-1. Click **Saga2Event-B → Import Crawled Saga & Verify in Rodin...** on Rodin's top menu bar (or **File → New → Other... → Saga2Event-B → Saga Case Study to Event-B Project**).
+1. Click **Saga2Event-B → Import Saga Workflow and Verify in Rodin...** on Rodin's top menu bar (or **File → New → Other... → Saga2Event-B → Saga Workflow to Event-B Project**).
 2. **Step 1:** Click **Browse...** and choose any Saga workflow file (`.json`, `.yaml`, `.bpmn`, `.java`, `.go`, `.ts`, `.saga`) or paste workflow text directly. The plugin auto-detects the format and normalizes it.
 3. **Step 2:** Review/customize the `.saga` specification and target Rodin Project name, keep **Run Rodin Full Build** checked, and click **Finish**.
 4. Rodin creates the native Event-B project (`.buc`/`.bum`), runs Static Checker + POG + Auto-Prover, and shows a Proof Obligation summary popup.
@@ -69,10 +69,12 @@ java -cp dist/org.saga2eventb.rodin_1.2.0.jar org.saga2eventb.rodin.test.PluginC
 # 2. Full 25-workflow generalization benchmark -> artifacts/results/benchmark_25_v1.2.csv
 java -cp dist/org.saga2eventb.rodin_1.2.0.jar org.saga2eventb.rodin.test.Full25BenchmarkRunner artifacts/benchmarks artifacts/results
 
-# 3. N-step scalability sweep (N = 3..10, Timeout + Parallel) -> artifacts/results/scalability_n_step_v1.2.csv
+# 3. 14-workflow generalization & N-step scalability sweep (N in {4, 5, 6, 8, 10, 12}, Timeout + Parallel)
+#    -> artifacts/results/generalization_benchmark_v1.2.csv & artifacts/results/scalability_n_step_v1.2.csv
 java -cp dist/org.saga2eventb.rodin_1.2.0.jar org.saga2eventb.rodin.test.BenchmarkSuiteRunner artifacts/benchmarks artifacts/results
 
-# 4. HTTP Microservices conformance, mutation (M1-M7), N-step HTTP, and performance experiments
+# 4. HTTP Microservices conformance (21 core + 6 ext + 200 stress), mutation (M1-M7), N-step HTTP,
+#    isolated performance, and 3-pattern shared-resource contention experiments
 javac -d artifacts/microservices_prototype/out artifacts/microservices_prototype/src/sagaproto/*.java
 java -cp artifacts/microservices_prototype/out sagaproto.ExperimentRunner artifacts/microservices_prototype
 java -cp artifacts/microservices_prototype/out sagaproto.ExtendedV12ExperimentRunner artifacts/microservices_prototype
