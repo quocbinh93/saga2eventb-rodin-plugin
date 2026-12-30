@@ -180,7 +180,7 @@ public final class ExperimentRunner {
             String[] patterns = {"same_acct_same_prod", "same_acct_diff_prod", "diff_acct_same_prod"};
 
             StringBuilder contCsv = new StringBuilder();
-            contCsv.append("pattern,concurrency,mode,trials,sagas_total,expected_max_commits,actual_commits,aborted_sagas,excess_commits,conservation_violations,anomaly_trials,mean_ms,p95_ms,throughput_tx_per_s\n");
+            contCsv.append("pattern,concurrency,mode,trials,sagas_total,expected_max_commits,actual_commits,aborted_sagas,failed_sagas,excess_commits,conservation_violations,anomaly_trials,mean_ms,p95_ms,throughput_tx_per_s\n");
 
             for (String pattern : patterns) {
                 System.out.println("  -- Pattern: " + pattern + " --");
@@ -191,23 +191,23 @@ public final class ExperimentRunner {
                             pattern, c, sagasPerTrial, contTrials);
 
                     contCsv.append(String.format(Locale.US,
-                            "%s,%d,Unprotected,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
+                            "%s,%d,Unprotected,%d,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
                             pattern, c, contTrials, sagasPerTrial * contTrials, base.expectedMaxCommits,
-                            base.actualCommits, base.abortedSagas, base.oversellCommits,
+                            base.actualCommits, base.abortedSagas, base.failedSagas, base.oversellCommits,
                             base.conservationViolations, base.anomalyTrials, contTrials,
                             base.meanMs, base.p95Ms, base.throughputTxPerSec));
                     contCsv.append(String.format(Locale.US,
-                            "%s,%d,PerEntityLock,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
+                            "%s,%d,PerEntityLock,%d,%d,%d,%d,%d,%d,%d,%d,%d/%d,%.3f,%.3f,%.2f\n",
                             pattern, c, contTrials, sagasPerTrial * contTrials, prot.expectedMaxCommits,
-                            prot.actualCommits, prot.abortedSagas, prot.oversellCommits,
+                            prot.actualCommits, prot.abortedSagas, prot.failedSagas, prot.oversellCommits,
                             prot.conservationViolations, prot.anomalyTrials, contTrials,
                             prot.meanMs, prot.p95Ms, prot.throughputTxPerSec));
 
                     System.out.printf(Locale.US,
-                            "    C=%2d | Unprotected: commits=%2d/%2d excess=%2d anomTrials=%d/%d mean=%6.3fms %6.1f tx/s | PerEntityLock: commits=%2d/%2d excess=%2d anomTrials=%d/%d mean=%6.3fms %6.1f tx/s%n",
-                            c, base.actualCommits, base.expectedMaxCommits, base.oversellCommits, base.anomalyTrials, contTrials, base.meanMs, base.throughputTxPerSec,
-                            prot.actualCommits, prot.expectedMaxCommits, prot.oversellCommits, prot.anomalyTrials, contTrials, prot.meanMs, prot.throughputTxPerSec);
-                    if (prot.oversellCommits != 0 || prot.conservationViolations != 0 || prot.anomalyTrials != 0) {
+                            "    C=%2d | Unprotected: commits=%2d/%2d abort=%2d fail=%d excess=%2d anomTrials=%d/%d | PerEntityLock: commits=%2d/%2d abort=%2d fail=%d excess=%2d anomTrials=%d/%d mean=%6.3fms %6.1f tx/s%n",
+                            c, base.actualCommits, base.expectedMaxCommits, base.abortedSagas, base.failedSagas, base.oversellCommits, base.anomalyTrials, contTrials,
+                            prot.actualCommits, prot.expectedMaxCommits, prot.abortedSagas, prot.failedSagas, prot.oversellCommits, prot.anomalyTrials, contTrials, prot.meanMs, prot.throughputTxPerSec);
+                    if (prot.oversellCommits != 0 || prot.conservationViolations != 0 || prot.anomalyTrials != 0 || prot.failedSagas != 0) {
                         throw new AssertionError("Per-entity Semantic Lock failed shared-resource contention test for " + pattern + " at C=" + c);
                     }
                 }
@@ -762,6 +762,7 @@ public final class ExperimentRunner {
             int expectedMaxCommits,
             int actualCommits,
             int abortedSagas,
+            int failedSagas,
             int oversellCommits,
             int conservationViolations,
             int anomalyTrials,
@@ -784,6 +785,7 @@ public final class ExperimentRunner {
 
         int totalCommits = 0;
         int totalAborts = 0;
+        int totalFailed = 0;
         int totalOversell = 0;
         int totalConservationViol = 0;
         int anomalyTrials = 0;
@@ -810,6 +812,7 @@ public final class ExperimentRunner {
             double[] latenciesMs = new double[sagasPerTrial];
             AtomicInteger trialCommits = new AtomicInteger(0);
             AtomicInteger trialAborts = new AtomicInteger(0);
+            AtomicInteger trialFailed = new AtomicInteger(0);
             List<Future<?>> futures = new ArrayList<>(sagasPerTrial);
 
             for (int i = 0; i < sagasPerTrial; i++) {
@@ -844,7 +847,7 @@ public final class ExperimentRunner {
                             if (rAbort.accepted && o.observeState().status == SagaState.Status.ABORTED) {
                                 trialAborts.incrementAndGet();
                             } else {
-                                trialAborts.incrementAndGet();
+                                trialFailed.incrementAndGet();
                             }
                         } else {
                             SagaOrchestrator.EventResult r1 = o.t1CreateOrder();
@@ -858,11 +861,11 @@ public final class ExperimentRunner {
                             if (allAccepted && o.observeState().status == SagaState.Status.COMMITTED) {
                                 trialCommits.incrementAndGet();
                             } else {
-                                trialAborts.incrementAndGet();
+                                trialFailed.incrementAndGet();
                             }
                         }
                     } catch (Exception ignored) {
-                        trialAborts.incrementAndGet();
+                        trialFailed.incrementAndGet();
                     } finally {
                         latenciesMs[idx] = (System.nanoTime() - t0) / 1_000_000.0;
                     }
@@ -879,8 +882,10 @@ public final class ExperimentRunner {
 
             int commits = trialCommits.get();
             int aborts = trialAborts.get();
+            int failed = trialFailed.get();
             totalCommits += commits;
             totalAborts += aborts;
+            totalFailed += failed;
 
             int excess = Math.max(0, commits - maxCommitsPerTrial);
             totalOversell += excess;
@@ -918,7 +923,7 @@ public final class ExperimentRunner {
         Arrays.sort(trialTps);
         int mid = trials / 2;
         return new ContentionSummary(
-                maxCommitsPerTrial * trials, totalCommits, totalAborts,
+                maxCommitsPerTrial * trials, totalCommits, totalAborts, totalFailed,
                 totalOversell, totalConservationViol, anomalyTrials,
                 trialMeans[mid], trialP95s[mid], trialTps[mid]);
     }
